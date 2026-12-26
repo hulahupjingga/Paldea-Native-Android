@@ -287,7 +287,7 @@ public final class GameMenu {
         choice(a, "DM_COLOR", t(a, "Colour"), new String[][] { { "", t(a, "Natural"), t(a, "Natural: the colours as the game draws them") },
             { "vibrant", t(a, "Vibrant"), t(a, "Vibrant: muted colours lifted, a touch more contrast (less grey haze)") }, { "cinematic", t(a, "Cinematic"), t(a, "Cinematic: stronger contrast, a slightly warm tone") } });
         // Frame generation (nvn_vk.c, nvn_fgen.h): off unless the player turns it on, on any GPU; takes effect at once
-        //   Lossless Scaling's (nvn_lsfg.h): offered once the player has imported their own Lossless.dll (its shaders, converted, in files/lsfg)
+        //   Lossless Scaling 3.1 / 4.0: offered independently when the matching shader cache from the player's Lossless.dll is present
         String[][] fgc = { { "", t(a, "Off"), "" },
             { "on", t(a, "On"), t(a, "On: a picture is made between each two of the game's frames, so 30 fps moves like 60; your input shows a little later") },
             { "lsfg", "Lossless Scaling 3.1", t(a, "Lossless Scaling 3.1: frame generation from your own Lossless.dll, using the original 3.1 motion pipeline") },

@@ -351,8 +351,8 @@ namespace {
         }
 
         void addFlow(uint32_t shader, Refs in, Refs out, Size size) {
-            // The dll's are 8x4: see widensWorkgroup().
-            add(shader, std::move(in), std::move(out), size, 8, 8);
+            // Keep the DLL's native 8x4 workgroups and dispatch every row.
+            add(shader, std::move(in), std::move(out), size, 8, 4);
         }
 
         void addGenerate() {

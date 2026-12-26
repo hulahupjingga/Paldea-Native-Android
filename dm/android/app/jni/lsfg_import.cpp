@@ -129,6 +129,12 @@ const char *import_dll(const uint8_t *b, size_t n, const std::string &dir, std::
     {
         const std::string v4dir = dir + "/lsfg40";
         mkdir(v4dir.c_str(), 0700);
+        // Do not let a previous import make an older DLL look LSFG-4-capable.
+        for (uint32_t id = 401; id <= 432; ++id) {
+            char stale[640];
+            snprintf(stale, sizeof stale, "%s/%u.spv", v4dir.c_str(), id); unlink(stale);
+            snprintf(stale, sizeof stale, "%s/%u.spv.tmp", v4dir.c_str(), id); unlink(stale);
+        }
         std::vector<uint32_t> ready;
         bool complete = true;
         for (uint32_t id = 401; id <= 432; ++id) {

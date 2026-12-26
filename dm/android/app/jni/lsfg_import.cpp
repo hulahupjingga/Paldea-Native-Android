@@ -12,6 +12,7 @@
 #include <string>
 #include <vector>
 #include <algorithm>
+#include <exception>
 #include <sys/stat.h>
 #include <unistd.h>
 #include "dxbc/dxbc_api.h"

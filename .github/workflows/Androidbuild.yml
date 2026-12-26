@@ -1,7 +1,5 @@
 name: Build APK
 on:
-  push:
-    branches: [Lsfg41]
   workflow_dispatch:
     inputs:
       game:

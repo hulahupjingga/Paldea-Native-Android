@@ -10,6 +10,7 @@
 struct LSFG4VkApi {
     PFN_vkGetPhysicalDeviceMemoryProperties getMemoryProperties;
     PFN_vkGetPhysicalDeviceProperties getProperties;
+    PFN_vkGetPhysicalDeviceFormatProperties getFormatProperties;
     PFN_vkCreateImage createImage;
     PFN_vkDestroyImage destroyImage;
     PFN_vkGetImageMemoryRequirements getImageMemoryRequirements;

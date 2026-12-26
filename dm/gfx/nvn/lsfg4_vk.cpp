@@ -131,7 +131,7 @@ VkImageView inputView(LSFG4VkContext& c, ImageRef ref, uint32_t slot) {
 }
 VkImageView outputView(LSFG4VkContext& c, ImageRef ref, uint32_t slot,
                        uint32_t count, uint32_t gen, uint32_t outputSlot) {
-    (void)slot;
+    (void)slot; (void)count;
     if (ref == kNone) return c.dummyOutputs.at(outputSlot).view;
     if (ref == kOutput) return c.outputs.at(gen).view;
     return c.images.at(static_cast<size_t>(ref)).view;

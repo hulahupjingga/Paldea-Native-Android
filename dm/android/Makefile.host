@@ -64,13 +64,14 @@ $(OUT)/objl/glue.o: $(GLUE)/android_native_app_glue.c
 CXX = $(NDK)/toolchains/llvm/prebuilt/$(NDK_HOST)/bin/clang++ --target=aarch64-linux-android$(API)
 DXS = ../third_party/dxbc-spirv
 CXXFLAGS = -std=c++17 -O2 -fPIC -fno-exceptions -fvisibility=hidden -DDXBC_SPV_ENABLE_SM5 -DDXBC_SPV_ENABLE_SPIRV -I$(DXS)
+LSFG_CXXFLAGS = -std=c++20 -O2 -fPIC -fexceptions -fvisibility=hidden -I$(DXS) -I$(GFXD)/nvn
 DXS_OBJ = $(patsubst $(DXS)/%.cpp,$(OUT)/dxs/%.o,$(sort $(wildcard $(DXS)/dxbc/*.cpp $(DXS)/ir/*.cpp $(DXS)/ir/passes/*.cpp $(DXS)/spirv/*.cpp $(DXS)/util/*.cpp)))
 $(OUT)/dxs/%.o: $(DXS)/%.cpp
 	@mkdir -p $(dir $@); $(CXX) $(CXXFLAGS) -c $< -o $@
 $(OUT)/libdxbcspv.a: $(DXS_OBJ)
 	rm -f $@; $(NDK)/toolchains/llvm/prebuilt/$(NDK_HOST)/bin/llvm-ar rcs $@ $^
 $(OUT)/objl/lsfg_import.o: app/jni/lsfg_import.cpp
-	@mkdir -p $(dir $@); $(CXX) $(CXXFLAGS) -c $< -o $@
+	@mkdir -p $(dir $@); $(CXX) $(LSFG_CXXFLAGS) -c $< -o $@
 LIBOBJ += $(OUT)/objl/lsfg_import.o
 # LSFG 4.0 graph planner and SPIR-V workgroup adaptation (C++20; independent of the DLL importer).
 $(OUT)/objl/lsfg4_graph.o: $(GFXD)/nvn/lsfg4_graph.cpp $(GFXD)/nvn/lsfg4_graph.hpp

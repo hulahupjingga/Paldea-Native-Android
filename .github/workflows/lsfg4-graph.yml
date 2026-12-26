@@ -37,7 +37,7 @@ jobs:
       - name: Build Paldea native library with LSFG4
         run: |
           make -C dm/android -f Makefile.host \
-            GAME=01001F5010DFA000 \
+            GAME=0100A3D008C5C000 \
             NDK="$ANDROID_NDK_HOME" lib
 
   backend:

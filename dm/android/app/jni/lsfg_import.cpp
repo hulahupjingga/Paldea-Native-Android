@@ -22,6 +22,7 @@
 #include "spirv/spirv_builder.h"
 #include "spirv/spirv_mapping.h"
 #include "util/util_byte_stream.h"
+#include "lsfg4_shader.hpp"
 
 using namespace dxbc_spv;
 
@@ -149,6 +150,12 @@ const char *import_dll(const uint8_t *b, size_t n, const std::string &dir, std::
             }
             // The LSFG4 pass layouts bind descriptors densely in declaration order.
             if (spv.size() < 20 || (spv.size() & 3)) { complete = false; break; }
+            if (LSFG_4_0::widensWorkgroup(id)) {
+                std::vector<uint8_t> mobile(spv.begin(), spv.end());
+                try { LSFG_4_0::widenWorkgroup(mobile); }
+                catch (const std::exception&) { complete = false; break; }
+                spv.assign(mobile.begin(), mobile.end());
+            }
             renumber((uint32_t *)spv.data(), spv.size() / 4);
             char tmp[640];
             snprintf(tmp, sizeof tmp, "%s/%u.spv.tmp", v4dir.c_str(), id);

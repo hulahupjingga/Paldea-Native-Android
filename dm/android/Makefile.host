@@ -72,6 +72,12 @@ $(OUT)/libdxbcspv.a: $(DXS_OBJ)
 $(OUT)/objl/lsfg_import.o: app/jni/lsfg_import.cpp
 	@mkdir -p $(dir $@); $(CXX) $(CXXFLAGS) -c $< -o $@
 LIBOBJ += $(OUT)/objl/lsfg_import.o
+# LSFG 4.0 graph planner and SPIR-V workgroup adaptation (C++20; independent of the DLL importer).
+$(OUT)/objl/lsfg4_graph.o: $(GFXD)/nvn/lsfg4_graph.cpp $(GFXD)/nvn/lsfg4_graph.hpp
+	@mkdir -p $(dir $@); $(CXX) --target=aarch64-linux-android$(API) -std=c++20 -O2 -fPIC -fexceptions -fvisibility=hidden -I$(GFXD)/nvn -c $< -o $@
+$(OUT)/objl/lsfg4_shader.o: $(GFXD)/nvn/lsfg4_shader.cpp $(GFXD)/nvn/lsfg4_shader.hpp
+	@mkdir -p $(dir $@); $(CXX) --target=aarch64-linux-android$(API) -std=c++20 -O2 -fPIC -fexceptions -fvisibility=hidden -I$(GFXD)/nvn -c $< -o $@
+LIBOBJ += $(OUT)/objl/lsfg4_graph.o $(OUT)/objl/lsfg4_shader.o
 $(OUT)/lib/libnxnative.so: $(LIBOBJ) $(OUT)/libvpx.a $(OUT)/libdxbcspv.a
 	@mkdir -p $(dir $@); $(CXX) -shared -static-libstdc++ -o $@ $(LIBOBJ) $(OUT)/libvpx.a $(OUT)/libdxbcspv.a -lm -ldl -llog -lz -laaudio -lmediandk -lvulkan -landroid -Wl,-Bsymbolic -Wl,--no-undefined -Wl,-z,max-page-size=16384 -Wl,--build-id=sha1 -u ANativeActivity_onCreate
 .PHONY: lib

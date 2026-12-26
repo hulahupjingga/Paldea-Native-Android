@@ -172,6 +172,13 @@ std::vector<uint8_t> module(uint32_t width, uint32_t height, const std::vector<u
 }
 
 void checkWorkgroups() {
+    for (uint32_t shader = kFirstShader; shader <= kLastShader; ++shader) {
+        const bool expected = (shader >= 405 && shader <= 415)
+            || (shader >= 422 && shader <= 426) || shader == 432;
+        require(widensWorkgroup(shader) == expected,
+            "unexpected mobile workgroup policy for shader " + std::to_string(shader));
+    }
+    require(!widensWorkgroup(400) && !widensWorkgroup(433), "workgroup policy escaped the LSFG4 shader range");
     const std::vector<uint32_t> position{ (4U << 16U) | 71U, 2, 11, 28 };
     auto shader = module(8, 4, position);
     widenWorkgroup(shader);

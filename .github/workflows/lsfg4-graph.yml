@@ -9,6 +9,10 @@ on:
       - 'dm/gfx/nvn/lsfg4_vk.*'
       - 'dm/tests/lsfg4_graph_test.cpp'
       - 'dm/android/app/jni/lsfg_import.cpp'
+      - 'dm/android/app/jni/android_main.c'
+      - 'dm/gfx/nvn/nvn_vk.c'
+      - 'dm/android/app/java/com/nxnative/GameMenu.java'
+      - 'dm/android/app/java/com/nxnative/GameSettings.java'
       - 'dm/android/Makefile.host'
       - '.github/workflows/lsfg4-graph.yml'
   pull_request:
@@ -19,6 +23,19 @@ on:
       - '.github/workflows/lsfg4-graph.yml'
 
 jobs:
+  android-build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: android-actions/setup-android@v3
+      - name: Install Android NDK
+        run: sdkmanager --install "ndk;27.2.12479018"
+      - name: Build Paldea native library with LSFG4
+        run: |
+          make -C dm/android -f Makefile.host \
+            GAME=01001F5010DFA000 \
+            NDK="$ANDROID_HOME/ndk/27.2.12479018" lib
+
   backend:
     runs-on: ubuntu-24.04
     steps:

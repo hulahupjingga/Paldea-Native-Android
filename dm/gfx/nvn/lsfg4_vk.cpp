@@ -127,7 +127,7 @@ void dispatch(LSFG4VkContext& c, VkCommandBuffer cb, const Step& step) {
         VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
     const uint32_t ix = step.pass.shader - kFirstShader;
     c.api->cmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, c.pipelines.at(ix));
-    const uint32_t count = step.dynamicOffset ? 1u : 0u;
+    const uint32_t count = shaderLayout(step.pass.shader).constants ? 1u : 0u;
     c.api->cmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE,
         c.pipelineLayouts.at(ix), 0, 1, &step.set, count, count ? &step.dynamicOffset : nullptr);
     c.api->cmdDispatch(cb, step.pass.groupsX, step.pass.groupsY, 1);
@@ -146,7 +146,7 @@ VkDescriptorSet makeSet(LSFG4VkContext& c, const Pass& pass, uint32_t slot,
     std::array<VkDescriptorImageInfo, 16> imageInfos{};
     VkDescriptorBufferInfo bufferInfo{c.constantsBuffer, 0, sizeof(Constants)};
     uint32_t binding = 0, n = 0;
-    const auto writeImage = [&](VkDescriptorType type, VkDescriptorImageInfo info) mutable {
+    auto writeImage = [&](VkDescriptorType type, VkDescriptorImageInfo info) {
         imageInfos[n] = info;
         writes[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
         writes[n].dstSet = set; writes[n].dstBinding = binding++;
@@ -363,7 +363,7 @@ void lsfg4_vk_ingest(LSFG4VkContext* c, VkCommandBuffer cb, VkImage source, uint
         for (auto& im : c->images) clear(im);
         for (auto& im : c->frames) clear(im);
         for (auto& row : c->outputs) for (auto& im : row) clear(im);
-        clear(c->dummy); c->initialized = true;
+        clear(c->dummy);\n        barrier(*c, cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,\n            VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);\n        c->initialized = true;
     }
     VkImageCopy copy{};
     copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};

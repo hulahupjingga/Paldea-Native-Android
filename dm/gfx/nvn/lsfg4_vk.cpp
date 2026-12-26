@@ -249,7 +249,7 @@ void createPipelineObjects(LSFG4VkContext& c, const char* directory) {
         if (c.api.createShaderModule(c.device, &mi, nullptr, &module) != VK_SUCCESS)
             throw std::runtime_error("LSFG4: shader module creation failed");
         VkComputePipelineCreateInfo pi{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
-        pi.layout = c.pipelineLayouts[ix];
+        pi.layout = c.pipelineLayouts[ix]; pi.basePipelineIndex = -1;
         pi.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
         pi.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT; pi.stage.module = module; pi.stage.pName = "main";
         const VkResult result = c.api.createComputePipelines(c.device, VK_NULL_HANDLE, 1, &pi, nullptr, &c.pipelines[ix]);

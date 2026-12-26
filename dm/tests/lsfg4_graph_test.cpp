@@ -93,6 +93,13 @@ void check(uint32_t width, uint32_t height, float scale, bool wideColor) {
                 require(pass.inputs.size() == layout.inputs && pass.outputs.size() == layout.outputs,
                     where + "slot count");
                 require(pass.groupsX > 0 && pass.groupsY > 0, where + "empty dispatch");
+                if (((pass.shader >= 405 && pass.shader <= 415)
+                        || (pass.shader >= 422 && pass.shader <= 426) || pass.shader == 432)
+                        && !pass.outputs.empty() && pass.outputs.front() >= 0) {
+                    const auto& target = graph.images.at(static_cast<size_t>(pass.outputs.front()));
+                    require(pass.groupsY == (target.height + 3) / 4,
+                        where + "flow dispatch must cover the image with native 8x4 workgroups");
+                }
                 require((pass.stage == Stage::Generate) == (list == &passes.generate), where + "stage");
                 require(pass.wave >= wave, where + "not in the order of the waves");
                 if (pass.wave != wave) {

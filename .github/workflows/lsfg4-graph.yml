@@ -29,3 +29,21 @@ jobs:
             -o /tmp/lsfg4-graph-test
       - name: Run LSFG 4.0 graph tests
         run: /tmp/lsfg4-graph-test
+
+  importer:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install JNI headers
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y default-jdk-headless
+      - name: Build Lossless.dll importer
+        run: |
+          export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
+          mapfile -t DxbcSources < <(find dm/third_party/dxbc-spirv/dxbc dm/third_party/dxbc-spirv/ir dm/third_party/dxbc-spirv/ir/passes dm/third_party/dxbc-spirv/spirv dm/third_party/dxbc-spirv/util -name '*.cpp' -type f | sort)
+          c++ -std=c++17 -O2 -fno-exceptions -DDXBC_SPV_ENABLE_SM5 -DDXBC_SPV_ENABLE_SPIRV \
+            -DLSFG_IMPORT_MAIN -Idm/third_party/dxbc-spirv \
+            -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
+            dm/android/app/jni/lsfg_import.cpp "${DxbcSources[@]}" \
+            -lm -ldl -o /tmp/lsfg-import

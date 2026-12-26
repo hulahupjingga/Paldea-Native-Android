@@ -177,6 +177,13 @@ final class GameSettings {
             if (!new java.io.File(d, id + ".spv").isFile()) return false;
         return true;
     }
+    // LSFG 4.0's separate 32-shader cache (Lossless Scaling 3.3+).
+    static boolean hasLsfg4(Context c) {
+        File d = new File(root(c), "lsfg/lsfg40");
+        for (int id = 401; id <= 432; ++id)
+            if (!new File(d, id + ".spv").isFile()) return false;
+        return true;
+    }
     static boolean hasTexturePack(Context c) {
         File[] ms = new File(dir(c), "mods").listFiles(); if (ms == null) return false;
         for (File m : ms) {

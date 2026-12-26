@@ -100,6 +100,7 @@ struct LSFG4VkContext {
     std::array<Image, 2> frames;
     std::array<std::array<Image, 3>, 3> outputs;
     Image dummy;
+    std::array<Image, 16> dummyOutputs;
     VkSampler borderSampler{VK_NULL_HANDLE}, edgeSampler{VK_NULL_HANDLE};
     VkDescriptorPool descriptorPool{VK_NULL_HANDLE};
     std::array<VkDescriptorSetLayout, kShaderCount> setLayouts{};
@@ -121,9 +122,9 @@ VkImageView inputView(LSFG4VkContext& c, ImageRef ref, uint32_t slot) {
     return c.images.at(static_cast<size_t>(ref)).view;
 }
 VkImageView outputView(LSFG4VkContext& c, ImageRef ref, uint32_t slot,
-                       uint32_t count, uint32_t gen) {
+                       uint32_t count, uint32_t gen, uint32_t outputSlot) {
     (void)slot;
-    if (ref == kNone) return c.dummy.view;
+    if (ref == kNone) return c.dummyOutputs.at(outputSlot).view;
     if (ref == kOutput) return c.outputs.at(count - 1).at(gen).view;
     return c.images.at(static_cast<size_t>(ref)).view;
 }
@@ -176,8 +177,8 @@ VkDescriptorSet makeSet(LSFG4VkContext& c, const Pass& pass, uint32_t slot,
         writeImage(VK_DESCRIPTOR_TYPE_SAMPLER, {c.edgeSampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED});
     for (ImageRef ref : pass.inputs)
         writeImage(VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, {VK_NULL_HANDLE, inputView(c, ref, slot), VK_IMAGE_LAYOUT_GENERAL});
-    for (ImageRef ref : pass.outputs)
-        writeImage(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, {VK_NULL_HANDLE, outputView(c, ref, slot, count, gen), VK_IMAGE_LAYOUT_GENERAL});
+    for (size_t i = 0; i < pass.outputs.size(); ++i)
+        writeImage(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, {VK_NULL_HANDLE, outputView(c, pass.outputs[i], slot, count, gen, static_cast<uint32_t>(i)), VK_IMAGE_LAYOUT_GENERAL});
     c.api->updateDescriptorSets(c.device, n, writes.data(), 0, nullptr);
     return set;
 }
@@ -313,6 +314,7 @@ void cleanup(LSFG4VkContext& c) {
     for (auto& im : c.frames) destroyImage(*c.api, c.device, im);
     for (auto& row : c.outputs) for (auto& im : row) destroyImage(*c.api, c.device, im);
     destroyImage(*c.api, c.device, c.dummy);
+    for (auto& im : c.dummyOutputs) destroyImage(*c.api, c.device, im);
 }
 }
 
@@ -350,6 +352,8 @@ LSFG4VkContext* lsfg4_vk_create(const LSFG4VkApi* api, VkDevice device,
             makeImage(*api, device, physicalDevice, im, width, height, outFormat,
                 VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
         makeImage(*api, device, physicalDevice, c->dummy, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, workUsage);
+        for (auto& im : c->dummyOutputs) makeImage(*api, device, physicalDevice, im, 1, 1,
+            VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         buildSteps(*c);
         return c;
     } catch (const std::exception& e) {
@@ -381,6 +385,7 @@ void lsfg4_vk_ingest(LSFG4VkContext* c, VkCommandBuffer cb, VkImage source, int3
         for (auto& im : c->frames) clear(im);
         for (auto& row : c->outputs) for (auto& im : row) clear(im);
         clear(c->dummy);
+        for (auto& im : c->dummyOutputs) clear(im);
         barrier(*c, cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
             VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
         c->initialized = true;

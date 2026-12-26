@@ -382,6 +382,12 @@ void lsfg4_vk_destroy(LSFG4VkContext* c) {
 }
 void lsfg4_vk_ingest(LSFG4VkContext* c, VkCommandBuffer cb, VkImage source, int32_t sourceX, int32_t sourceY, uint32_t slot) {
     if (!c || slot > 1) return;
+    // Histories and reusable transient images are shared by both graph slots. Order the prior
+    // frame's reads as well as writes before this frame reuses them.
+    barrier(*c, cb, VK_PIPELINE_STAGE_ALL_COMMANDS_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+        VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT,
+        VK_ACCESS_TRANSFER_WRITE_BIT | VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
     if (!c->initialized) {
         const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
         const VkClearColorValue zero{{0, 0, 0, 0}};

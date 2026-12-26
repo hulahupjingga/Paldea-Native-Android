@@ -828,7 +828,10 @@ public final class GameMenu {
                     try (InputStream in = a.getContentResolver().openInputStream(u)) { byte[] b = new byte[1 << 16]; int k; long tot = 0;
                         while ((k = in.read(b)) > 0) { bo.write(b, 0, k); if ((tot += k) > (64L << 20)) throw new IOException("the file is too large for Lossless.dll"); } }
                     String why = nativeLsfgImport(bo.toByteArray(), new File(GameSettings.root(a), "lsfg").getPath());
-                    msg = why == null ? t(a, "Lossless Scaling imported. Choose it under Frame generation.") : t(a, "Could not import Lossless Scaling: %s", why); }
+                    msg = why == null ? t(a, "Lossless Scaling imported. Choose it under Frame generation.")
+                        : why.startsWith("LSFG4: ") ? t(a, "Lossless Scaling 3.1 imported, but its 4.0 shaders could not be extracted: %s. See log.txt for details.", why.substring(7))
+                        : GameSettings.hasLsfg4(a) ? t(a, "Lossless Scaling 4.0 shaders imported, but the 3.1 shader set failed: %s", why)
+                        : t(a, "Could not import Lossless Scaling: %s", why); }
                 else if (req == REQ_EXPORT) {
                     try (OutputStream o = a.getContentResolver().openOutputStream(u, "wt"); ZipOutputStream z = new ZipOutputStream(o)) {
                         File save = GameSettings.activeSave(a).getCanonicalFile(); int n = zipTree(save, save, z); msg = t(a, "Exported %d save file(s).", n); }

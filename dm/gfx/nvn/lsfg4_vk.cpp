@@ -361,7 +361,7 @@ void lsfg4_vk_destroy(LSFG4VkContext* c) {
     if (!c) return;
     cleanup(*c); delete c;
 }
-void lsfg4_vk_ingest(LSFG4VkContext* c, VkCommandBuffer cb, VkImage source, uint32_t slot) {
+void lsfg4_vk_ingest(LSFG4VkContext* c, VkCommandBuffer cb, VkImage source, int32_t sourceX, int32_t sourceY, uint32_t slot) {
     if (!c || slot > 1) return;
     if (!c->initialized) {
         const VkImageSubresourceRange range{VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1};
@@ -386,6 +386,7 @@ void lsfg4_vk_ingest(LSFG4VkContext* c, VkCommandBuffer cb, VkImage source, uint
     }
     VkImageCopy copy{};
     copy.srcSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
+    copy.srcOffset = {sourceX, sourceY, 0};
     copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     copy.extent = {c->width, c->height, 1};
     c->api->cmdCopyImage(cb, source, VK_IMAGE_LAYOUT_GENERAL,

@@ -314,7 +314,7 @@ public final class GameMenu {
                 { "", "50%", t(a, "50%: light (the default)") },
                 { "75", "75%", t(a, "75%: better motion, more GPU time") },
                 { "100", "100%", t(a, "100%: the frame's own size, the most GPU time") } });
-        if (!GameSettings.hasLsfg(a)) {   // (the player's own copy: Lossless Scaling is a paid app, nothing of it comes with this one)
+        if (!GameSettings.hasLsfg(a) || !GameSettings.hasLsfg4(a)) {   // allow re-import when LSFG3 exists but LSFG4 is missing
             note(a, t(a, "Own Lossless Scaling? Import its Lossless.dll (in the program's folder) to use its frame generation here."));
             LinearLayout lr = new LinearLayout(a); body.addView(lr);
             button(a, lr, t(a, "Import Lossless.dll"), false, () -> pick(a, Intent.ACTION_OPEN_DOCUMENT, null, REQ_LSFG)); } }

@@ -4055,9 +4055,10 @@ void SpirvBuilder::emitSetCsWorkgroupSize(const ir::Op& op) {
   auto y = uint32_t(op.getOperand(2u));
   auto z = uint32_t(op.getOperand(3u));
 
-  pushOp(m_executionModes, spv::OpExecutionModeId, m_entryPointId,
-    spv::ExecutionModeLocalSizeId,
-    makeConstU32(x), makeConstU32(y), makeConstU32(z));
+    /* Literal size: LSFG_4_0::widenWorkgroup only handles LocalSize,
+   * and LocalSizeId would also need maintenance4 on the device. */
+  pushOp(m_executionModes, spv::OpExecutionMode, m_entryPointId,
+    spv::ExecutionModeLocalSize, x, y, z);
 }
 
 

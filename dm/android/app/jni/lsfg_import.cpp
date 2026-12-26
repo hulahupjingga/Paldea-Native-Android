@@ -123,11 +123,50 @@ const char *import_dll(const uint8_t *b, size_t n, const std::string &dir, std::
         if (!f || fwrite(spv.data(), 1, spv.size(), f) != spv.size() || fclose(f)) { if (f) fclose(f); why = "could not write " + std::string(path); return why.c_str(); } }
     for (uint32_t id : IDS) { char a[600], c[600]; snprintf(a, sizeof a, "%s/%u.spv.tmp", dir.c_str(), id); snprintf(c, sizeof c, "%s/%u.spv", dir.c_str(), id);
         if (rename(a, c)) { why = "could not write " + std::string(c); return why.c_str(); } }
+    // LSFG 4.0 is a separate 32-stage graph (resources 401..432). Keep it in
+    // its own cache so the existing LSFG 3.1 loader and shader IDs stay unchanged.
+    // It is optional for older Lossless.dll builds; a partial set is never exposed.
+    {
+        const std::string v4dir = dir + "/lsfg40";
+        mkdir(v4dir.c_str(), 0700);
+        std::vector<uint32_t> ready;
+        bool complete = true;
+        for (uint32_t id = 401; id <= 432; ++id) {
+            size_t len = 0; const uint8_t *d = rcdata(p, rbase, id, len);
+            std::vector<char> spv;
+            if (!d || len < 20 || memcmp(d, "DXBC", 4) || !convert(d, len, spv)) {
+                complete = false;
+                break;
+            }
+            char tmp[640];
+            snprintf(tmp, sizeof tmp, "%s/%u.spv.tmp", v4dir.c_str(), id);
+            FILE *f = fopen(tmp, "wb");
+            if (!f) { complete = false; break; }
+            const bool wrote = fwrite(spv.data(), 1, spv.size(), f) == spv.size();
+            const bool closed = fclose(f) == 0;
+            if (!wrote || !closed) { unlink(tmp); complete = false; break; }
+            ready.push_back(id);
+        }
+        if (complete && ready.size() == 32) {
+            for (uint32_t id : ready) {
+                char tmp[640], dst[640];
+                snprintf(tmp, sizeof tmp, "%s/%u.spv.tmp", v4dir.c_str(), id);
+                snprintf(dst, sizeof dst, "%s/%u.spv", v4dir.c_str(), id);
+                if (rename(tmp, dst)) { complete = false; break; }
+            }
+        }
+        if (!complete || ready.size() != 32) {
+            for (uint32_t id : ready) {
+                char tmp[640]; snprintf(tmp, sizeof tmp, "%s/%u.spv.tmp", v4dir.c_str(), id);
+                unlink(tmp);
+            }
+        }
+    }
     return NULL;
 }
 }
 
-// GameMenu.nativeLsfgImport: the DLL's bytes and the folder; null when done, else the reason for the player
+ // GameMenu.nativeLsfgImport: the DLL's bytes and the folder; null when done, else the reason for the player
 extern "C" JNIEXPORT jstring JNICALL Java_com_nxnative_GameMenu_nativeLsfgImport(JNIEnv *env, jclass, jbyteArray dll, jstring jdir) {
     jsize n = env->GetArrayLength(dll); jbyte *b = env->GetByteArrayElements(dll, NULL);
     const char *d = env->GetStringUTFChars(jdir, NULL); std::string dir(d); env->ReleaseStringUTFChars(jdir, d);

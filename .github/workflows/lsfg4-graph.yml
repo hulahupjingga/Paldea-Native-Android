@@ -1,6 +1,12 @@
 name: LSFG 4.0 graph tests
 
 on:
+  workflow_dispatch:
+    inputs:
+      lossless_dll_url:
+        description: 'Direct download URL for Lossless.dll (optional; required to run the real shader conversion check)'
+        required: false
+        type: string
   push:
     branches: [Lsfg4]
     paths:
@@ -115,7 +121,7 @@ jobs:
       - name: Install JNI headers
         run: |
           sudo apt-get update
-          sudo apt-get install -y default-jdk-headless
+          sudo apt-get install -y default-jdk-headless spirv-tools
       - name: Build Lossless.dll importer
         run: |
           export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
@@ -125,3 +131,43 @@ jobs:
             -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
             dm/android/app/jni/lsfg_import.cpp dm/gfx/nvn/lsfg4_shader.cpp "${DxbcSources[@]}" \
             -lm -ldl -lz -o /tmp/lsfg-import
+      - name: Convert and validate the real LSFG4 shaders (when DLL URL is supplied)
+        if: ${{ github.event_name == 'workflow_dispatch' && inputs.lossless_dll_url != '' }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/lsfg-import-output"
+          curl --fail --location --retry 3 --retry-all-errors \
+            "${{ inputs.lossless_dll_url }}" -o "$RUNNER_TEMP/Lossless.dll"
+          test -s "$RUNNER_TEMP/Lossless.dll"
+          /tmp/lsfg-import "$RUNNER_TEMP/Lossless.dll" "$RUNNER_TEMP/lsfg-import-output"
+          python3 - "$RUNNER_TEMP/lsfg-import-output/lsfg40" <<'PY'
+          import pathlib, struct, sys
+          root = pathlib.Path(sys.argv[1])
+          expected = list(range(401, 433))
+          files = sorted(root.glob('*.spv'), key=lambda p: int(p.stem)) if root.is_dir() else []
+          ids = [int(p.stem) for p in files]
+          if ids != expected:
+              raise SystemExit(f'LSFG4 conversion incomplete: expected IDs 401..432, got {ids}')
+          for path in files:
+              data = path.read_bytes()
+              if len(data) < 20 or len(data) % 4:
+                  raise SystemExit(f'{path.name}: invalid SPIR-V byte length {len(data)}')
+              magic, version = struct.unpack_from('<II', data)
+              if magic != 0x07230203:
+                  raise SystemExit(f'{path.name}: bad SPIR-V magic 0x{magic:08x}')
+              if version < 0x00010000 or version > 0x00010600:
+                  raise SystemExit(f'{path.name}: unsupported SPIR-V version 0x{version:08x}')
+          print(f'Validated all {len(files)} LSFG4 SPIR-V modules (401..432).')
+          PY
+          for shader in "$RUNNER_TEMP"/lsfg-import-output/lsfg40/*.spv; do
+            spirv-val "$shader"
+          done
+      - name: Upload converted shader modules
+        if: ${{ always() && github.event_name == 'workflow_dispatch' && inputs.lossless_dll_url != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: lsfg4-converted-shaders
+          path: ${{ runner.temp }}/lsfg-import-output/lsfg40/*.spv
+          if-no-files-found: warn
+          retention-days: 7

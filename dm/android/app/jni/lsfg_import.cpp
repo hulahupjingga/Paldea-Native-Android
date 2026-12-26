@@ -119,6 +119,9 @@ const char *import_dll(const uint8_t *b, size_t n, const std::string &dir, std::
         if (done) { }
         else if (m == 0x07230203u) spv.assign((const char *)d, (const char *)d + len);
         else if (memcmp(d, "DXBC", 4) || !convert(d, len, spv)) { why = "shader " + std::to_string(id) + " could not be converted"; return why.c_str(); }
+        // Both DXBC translation and native FP32 SPIR-V must use the graph's
+        // compact descriptor-binding order (set, then binding).
+        if (spv.size() >= 20 && !(spv.size() & 3)) renumber((uint32_t *)spv.data(), spv.size() / 4);
         snprintf(path, sizeof path, "%s/%u.spv.tmp", dir.c_str(), id); FILE *f = fopen(path, "wb");
         if (!f || fwrite(spv.data(), 1, spv.size(), f) != spv.size() || fclose(f)) { if (f) fclose(f); why = "could not write " + std::string(path); return why.c_str(); } }
     for (uint32_t id : IDS) { char a[600], c[600]; snprintf(a, sizeof a, "%s/%u.spv.tmp", dir.c_str(), id); snprintf(c, sizeof c, "%s/%u.spv", dir.c_str(), id);
@@ -144,6 +147,9 @@ const char *import_dll(const uint8_t *b, size_t n, const std::string &dir, std::
                 complete = false;
                 break;
             }
+            // The LSFG4 pass layouts bind descriptors densely in declaration order.
+            if (spv.size() < 20 || (spv.size() & 3)) { complete = false; break; }
+            renumber((uint32_t *)spv.data(), spv.size() / 4);
             char tmp[640];
             snprintf(tmp, sizeof tmp, "%s/%u.spv.tmp", v4dir.c_str(), id);
             FILE *f = fopen(tmp, "wb");

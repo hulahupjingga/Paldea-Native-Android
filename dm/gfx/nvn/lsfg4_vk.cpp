@@ -406,6 +406,8 @@ void lsfg4_vk_ingest(LSFG4VkContext* c, VkCommandBuffer cb, VkImage source, int3
         for (auto& row : c->outputs) for (auto& im : row) clear(im);
         clear(c->dummy);
         for (auto& im : c->dummyOutputs) clear(im);
+        barrier(*c, cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_TRANSFER_WRITE_BIT);
         barrier(*c, cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
             VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
         c->initialized = true;

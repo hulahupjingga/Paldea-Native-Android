@@ -45,16 +45,16 @@ jobs:
       - name: Create synthetic shader modules for executor testing
         run: |
           mkdir -p "$RUNNER_TEMP/lsfg-shaders/lsfg40"
-          printf '#version 450\\nlayout(local_size_x=8, local_size_y=8, local_size_z=1) in;\\nvoid main() {}\\n' > "$RUNNER_TEMP/empty.comp"
+          printf '#version 450\nlayout(local_size_x=8, local_size_y=8, local_size_z=1) in;\nvoid main() {}\n' > "$RUNNER_TEMP/empty.comp"
           glslangValidator -V "$RUNNER_TEMP/empty.comp" -o "$RUNNER_TEMP/empty.spv"
           for id in $(seq 401 432); do cp "$RUNNER_TEMP/empty.spv" "$RUNNER_TEMP/lsfg-shaders/lsfg40/$id.spv"; done
       - name: Build and execute LSFG4 Vulkan smoke test
         run: |
-          c++ -std=c++20 -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers \\
-            -Idm/third_party/vulkan-headers/include -Idm/gfx/nvn \\
-            dm/tests/lsfg4_vk_smoke.cpp dm/gfx/nvn/lsfg4_vk.cpp dm/gfx/nvn/lsfg4_graph.cpp \\
+          c++ -std=c++20 -O2 -Wall -Wextra -Werror -Wno-missing-field-initializers \
+            -Idm/third_party/vulkan-headers/include -Idm/gfx/nvn \
+            dm/tests/lsfg4_vk_smoke.cpp dm/gfx/nvn/lsfg4_vk.cpp dm/gfx/nvn/lsfg4_graph.cpp \
             -lvulkan -o "$RUNNER_TEMP/lsfg4-vk-smoke"
-          VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \\
+          VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
             "$RUNNER_TEMP/lsfg4-vk-smoke" "$RUNNER_TEMP/lsfg-shaders"
 
   android-build:

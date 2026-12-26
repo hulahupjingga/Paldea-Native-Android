@@ -56,6 +56,14 @@ void checkFormat(const LSFG4VkApi& a, VkPhysicalDevice pd, VkFormat format) {
         throw std::runtime_error("LSFG4: required sampled/storage/linear format support is missing for format "
             + std::to_string(static_cast<int>(format)));
 }
+void checkFrameFormat(const LSFG4VkApi& a, VkPhysicalDevice pd, VkFormat format) {
+    VkFormatProperties p{};
+    a.getFormatProperties(pd, format, &p);
+    const VkFormatFeatureFlags need = VK_FORMAT_FEATURE_SAMPLED_IMAGE_BIT
+        | VK_FORMAT_FEATURE_SAMPLED_IMAGE_FILTER_LINEAR_BIT;
+    if ((p.optimalTilingFeatures & need) != need)
+        throw std::runtime_error("LSFG4: the game frame format cannot be sampled with linear filtering");
+}
 void makeImage(const LSFG4VkApi& a, VkDevice dev, VkPhysicalDevice pd,
                Image& out, uint32_t w, uint32_t h, VkFormat format, VkImageUsageFlags usage) {
     out.width = w; out.height = h;
@@ -333,7 +341,7 @@ LSFG4VkContext* lsfg4_vk_create(const LSFG4VkApi* api, VkDevice device,
         checkFormat(*api, physicalDevice, VK_FORMAT_R16_SFLOAT);
         checkFormat(*api, physicalDevice, VK_FORMAT_R16G16_SFLOAT);
         checkFormat(*api, physicalDevice, VK_FORMAT_R16G16B16A16_SFLOAT);
-        checkFormat(*api, physicalDevice, frameFormat);
+        checkFrameFormat(*api, physicalDevice, frameFormat);
         c->graph = buildGraph(width, height, flowScale, frameFormat == VK_FORMAT_R16G16B16A16_SFLOAT);
         createPipelineObjects(*c, shaderDirectory);
         createConstants(*c);

@@ -2,7 +2,7 @@ name: LSFG 4.0 graph tests
 
 on:
   push:
-    branches: [Lsfg4]
+    branches: [Lsfg4, Lsfg41]
     paths:
       - 'dm/gfx/nvn/lsfg4_graph.*'
       - 'dm/gfx/nvn/lsfg4_shader.*'

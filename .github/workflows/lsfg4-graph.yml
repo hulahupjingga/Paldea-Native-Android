@@ -43,7 +43,7 @@ jobs:
       - name: Build Lossless.dll importer
         run: |
           export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v javac)")")")"
-          mapfile -t DxbcSources < <(find dm/third_party/dxbc-spirv/dxbc dm/third_party/dxbc-spirv/ir dm/third_party/dxbc-spirv/ir/passes dm/third_party/dxbc-spirv/spirv dm/third_party/dxbc-spirv/util -name '*.cpp' -type f | sort)
+          mapfile -t DxbcSources < <(find dm/third_party/dxbc-spirv/dxbc dm/third_party/dxbc-spirv/ir dm/third_party/dxbc-spirv/spirv dm/third_party/dxbc-spirv/util -name '*.cpp' -type f | sort)
           c++ -std=c++17 -O2 -fno-exceptions -DDXBC_SPV_ENABLE_SM5 -DDXBC_SPV_ENABLE_SPIRV \
             -DLSFG_IMPORT_MAIN -Idm/third_party/dxbc-spirv \
             -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \

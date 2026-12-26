@@ -1,0 +1,31 @@
+name: LSFG 4.0 graph tests
+
+on:
+  push:
+    branches: [Lsfg4]
+    paths:
+      - 'dm/gfx/nvn/lsfg4_graph.*'
+      - 'dm/gfx/nvn/lsfg4_shader.*'
+      - 'dm/tests/lsfg4_graph_test.cpp'
+      - '.github/workflows/lsfg4-graph.yml'
+  pull_request:
+    paths:
+      - 'dm/gfx/nvn/lsfg4_graph.*'
+      - 'dm/gfx/nvn/lsfg4_shader.*'
+      - 'dm/tests/lsfg4_graph_test.cpp'
+      - '.github/workflows/lsfg4-graph.yml'
+
+jobs:
+  graph:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build LSFG 4.0 graph tests
+        run: |
+          c++ -std=c++20 -O2 -Wall -Wextra -Werror \
+            dm/tests/lsfg4_graph_test.cpp \
+            dm/gfx/nvn/lsfg4_graph.cpp \
+            dm/gfx/nvn/lsfg4_shader.cpp \
+            -o /tmp/lsfg4-graph-test
+      - name: Run LSFG 4.0 graph tests
+        run: /tmp/lsfg4-graph-test

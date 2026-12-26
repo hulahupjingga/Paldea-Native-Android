@@ -23,6 +23,7 @@
 #include "spirv/spirv_builder.h"
 #include "spirv/spirv_mapping.h"
 #include "util/util_byte_stream.h"
+#include "lsfg4_shader.hpp"
 
 using namespace dxbc_spv;
 
@@ -131,6 +132,18 @@ const char *import_dll(const uint8_t *b, size_t n, const std::string &dir, std::
                 break;
             }
             if (spv.size() < 20 || (spv.size() & 3)) { complete = false; break; }
+            // Match the mobile 8x8 dispatch dimensions expected by the LSFG4 graph.
+            // Only the designated motion shaders are safe to widen.
+            if (LSFG_4_0::widensWorkgroup(id)) {
+                try {
+                    std::vector<uint8_t> mobile(spv.begin(), spv.end());
+                    LSFG_4_0::widenWorkgroup(mobile);
+                    spv.assign(mobile.begin(), mobile.end());
+                } catch (const std::exception&) {
+                    complete = false;
+                    break;
+                }
+            }
             renumber((uint32_t *)spv.data(), spv.size() / 4);
             char tmp[640];
             snprintf(tmp, sizeof tmp, "%s/%u.spv.tmp", v4dir.c_str(), id);

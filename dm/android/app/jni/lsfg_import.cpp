@@ -110,6 +110,7 @@ const char *import_dll(const uint8_t *b, size_t n, const std::string &dir, std::
         p.sec.push_back(x); }
     size_t rbase; if (!p.off(rrva, rbase)) return "the DLL is damaged";
     mkdir(dir.c_str(), 0700);
+    std::string lsfg4_failure;
     // LSFG 4.0 is a separate 32-stage graph (resources 401..432). Keep it in
     // its own cache so the existing LSFG 3.1 loader and shader IDs stay unchanged.
     // It is optional for older Lossless.dll builds; a partial set is never exposed.
@@ -190,6 +191,7 @@ const char *import_dll(const uint8_t *b, size_t n, const std::string &dir, std::
         if (!f || fwrite(spv.data(), 1, spv.size(), f) != spv.size() || fclose(f)) { if (f) fclose(f); why = "could not write " + std::string(path); return why.c_str(); } }
     for (uint32_t id : IDS) { char a[600], c[600]; snprintf(a, sizeof a, "%s/%u.spv.tmp", dir.c_str(), id); snprintf(c, sizeof c, "%s/%u.spv", dir.c_str(), id);
         if (rename(a, c)) { why = "could not write " + std::string(c); return why.c_str(); } }
+    if (!lsfg4_failure.empty()) { why = "LSFG4: " + lsfg4_failure; return why.c_str(); }
     return NULL;
 }
 }

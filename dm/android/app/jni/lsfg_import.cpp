@@ -162,9 +162,11 @@ const char *import_dll(const uint8_t *b, size_t n, const std::string &dir, std::
             }
         }
         if (!complete || ready.size() != 32) {
-            for (uint32_t id : ready) {
-                char tmp[640]; snprintf(tmp, sizeof tmp, "%s/%u.spv.tmp", v4dir.c_str(), id);
-                unlink(tmp);
+            // A failed rename must not leave a seemingly complete (or stale) cache.
+            for (uint32_t id = 401; id <= 432; ++id) {
+                char tmp[640], dst[640];
+                snprintf(tmp, sizeof tmp, "%s/%u.spv.tmp", v4dir.c_str(), id); unlink(tmp);
+                snprintf(dst, sizeof dst, "%s/%u.spv", v4dir.c_str(), id); unlink(dst);
             }
         }
     }

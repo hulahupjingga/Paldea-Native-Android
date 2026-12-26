@@ -26,6 +26,7 @@ on:
       - 'dm/gfx/nvn/nvn_vk.c'
       - 'dm/gfx/nvn/vk_dispatch.h'
       - 'dm/tests/lsfg4_graph_test.cpp'
+      - 'dm/tests/lsfg4_vk_smoke.cpp'
       - 'dm/android/app/jni/lsfg_import.cpp'
       - 'dm/android/app/jni/android_main.c'
       - 'dm/android/app/java/com/nxnative/GameMenu.java'
@@ -54,8 +55,9 @@ jobs:
             -Idm/third_party/vulkan-headers/include -Idm/gfx/nvn \
             dm/tests/lsfg4_vk_smoke.cpp dm/gfx/nvn/lsfg4_vk.cpp dm/gfx/nvn/lsfg4_graph.cpp \
             -lvulkan -o "$RUNNER_TEMP/lsfg4-vk-smoke"
-          VK_ICD_FILENAMES=/usr/share/vulkan/icd.d/lvp_icd.x86_64.json \
-            "$RUNNER_TEMP/lsfg4-vk-smoke" "$RUNNER_TEMP/lsfg-shaders"
+          ICD="$(find /usr/share/vulkan/icd.d -name 'lvp*.json' -print -quit)"
+          test -n "$ICD"
+          VK_ICD_FILENAMES="$ICD" "$RUNNER_TEMP/lsfg4-vk-smoke" "$RUNNER_TEMP/lsfg-shaders"
 
   android-build:
     runs-on: ubuntu-24.04

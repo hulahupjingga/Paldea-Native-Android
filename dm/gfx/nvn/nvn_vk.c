@@ -8077,6 +8077,7 @@ static void fg_mem_put(VkDevice dev, fg_mem m) { (void)dev; vk_free(m); }
 // DM_LSFG_DIR: the folder of the shaders converted from the player's Lossless.dll (<id>.spv; the app's import puts them there), DM_LSFG_FLOW: the motion search's
 // size in percent of the frame (25..100; default 50 for frames 1000 lines or taller, else 75)
 #include "nvn_lsfg.h"
+#include "lsfg4_vk.h"
 #include "nvn_lsfg_pacer.h"   // Peanut Native's pacer: Lossless Scaling pictures with no minimum game frame rate
 static lsfg_pacer g_lspace;
 #include "nvn_fgcut.h"
@@ -8084,10 +8085,10 @@ __attribute__((weak)) volatile int dm_framegen_mode = -1;   // 0 off, 1 on, 2 on
                                                             // -1: not read yet; the in-game menu sets it
 static int framegen_mode(void) {
     int m = dm_framegen_mode; if (m >= 0) return m;
-    const char *e = getenv("DM_FRAMEGEN"); m = e && (!strcmp(e, "on") || !strcmp(e, "1")) ? 1 : e && !strcmp(e, "debug") ? 2 : e && !strcmp(e, "lsfg") ? 3 : 0;
+    const char *e = getenv("DM_FRAMEGEN"); m = e && (!strcmp(e, "on") || !strcmp(e, "1")) ? 1 : e && !strcmp(e, "debug") ? 2 : e && !strcmp(e, "lsfg") ? 3 : e && !strcmp(e, "lsfg4") ? 4 : 0;
     dm_framegen_mode = m; return m;
 }
-static struct { fgen g; lsfg ls; int ls_tried, mult_cap; uint64_t ivl, ivl_last; fg_plan plan; int off, up, p, have_prev, resizes, hf_last, zgen; uint64_t resize_t;
+static struct { fgen g; lsfg ls; LSFG4VkContext *ls4; uint32_t ls4w, ls4h; VkFormat ls4fmt; float ls4flow; int ls_tried, mult_cap; uint64_t ivl, ivl_last; fg_plan plan; int off, up, p, have_prev, resizes, hf_last, zgen; uint64_t resize_t;
                 VkSemaphore acqx[3][LS_MAXGEN], donex[3][LS_MAXGEN]; VkQueryPool qp; double tsper; int q_live[3], q_pics[3]; uint64_t budget;
                 // the pictures after the first one waiting for their time, the real frame last (under g_wmu): pending of them from phead on, presented g_fg_mult = pmult a game frame
                 int pending, phead, pmult; uint32_t pii[LS_MAXGEN]; VkSemaphore pdone[LS_MAXGEN]; uint64_t pdue[LS_MAXGEN], seq, arrived; sem_t wake;
@@ -8198,9 +8199,9 @@ double nvn_vk_fg_gpu_ms(void) { return framegen_mode() && !FGE.off && FGE.last_g
 // (tried again when the menu switches it on). The window after a step is left to settle; a step down soon after a step up doubles the wait before the next one up
 static void fg_step_down(const char *why, const char *note) {
     if (fg_always()) { static int said; if (said++ < 3) VLOG("frame generation stays as it is (%s): always on, no step down (DM_LSFG_ALWAYS=0 lets it step down)", why); memset(&FGE.plan, 0, sizeof FGE.plan); FGE.aw_skip = 1; FGE.ok_win = 0; return; }
-    int m = framegen_mode(), cur = m == 3 ? lsfg_mult() : 2;
-    if (m == 3 && cur > 2) { FGE.mult_cap = cur - 1; VLOG("[RED] frame generation lighter (%s): %dx from now on", why, cur - 1); }
-    else if (m == 3 && FGE.flow_cut < 2) { FGE.flow_cut++; VLOG("[RED] frame generation lighter (%s): the motion search a quarter smaller (%d %% less)", why, 25 * FGE.flow_cut); }
+    int m = framegen_mode(), cur = m >= 3 ? lsfg_mult() : 2;
+    if (m >= 3 && cur > 2) { FGE.mult_cap = cur - 1; VLOG("[RED] frame generation lighter (%s): %dx from now on", why, cur - 1); }
+    else if (m >= 3 && FGE.flow_cut < 2) { FGE.flow_cut++; VLOG("[RED] frame generation lighter (%s): the motion search a quarter smaller (%d %% less)", why, 25 * FGE.flow_cut); }
     else if (!strcmp(note, "heat")) { memset(&FGE.plan, 0, sizeof FGE.plan); return; }   // (heat alone never switches it off: the guard keeps the scale down meanwhile)
     else { char w[192]; snprintf(w, sizeof w, "%s, at its lightest; switching it on again in the menu tries again", why); fg_off(w); FGE.slow = 1; snprintf(FGE.note, sizeof FGE.note, "%s", note); }
     memset(&FGE.plan, 0, sizeof FGE.plan); FGE.aw_skip = 1; FGE.ok_win = 0;
@@ -8283,7 +8284,51 @@ static int fg_ready(vtex *x, int32_t cx, int32_t cy, int32_t cw, int32_t ch, flo
         if (fgc_init(&FGE.cut, g_dev, g_pd)) VLOG("frame generation: camera cuts %s (the newer frame shown instead of a blend), still frames and full-screen menus left without pictures%s",
                                                     !FGE.cut.on ? "not handled (DM_FG_CUT=0)" : FGE.cut.can_select ? "handled" : "handled for our own frame generation only (no storage writes without a format)", "");
         else VLOG("frame generation: no cut / still check (%s)", FGE.cut.why ? FGE.cut.why : "?"); }
-    fgen *g = &FGE.g; lsfg *ls = framegen_mode() == 3 ? &FGE.ls : NULL; float flow = 1; uint32_t cw_work = (uint32_t)cw, ch_work = (uint32_t)ch;
+    fgen *g = &FGE.g; int fgm = framegen_mode(); lsfg *ls = fgm == 3 ? &FGE.ls : NULL; float flow = 1; uint32_t cw_work = (uint32_t)cw, ch_work = (uint32_t)ch;
+    if (fgm == 4) {
+        const char *dir = getenv("DM_LSFG_DIR");
+        int pc = lsfg_flow_pct() - 25 * FGE.flow_cut;
+        flow = (pc < 25 ? 25 : pc > 100 ? 100 : pc) / 100.0f;
+        if (FGE.ls4 && FGE.ls4w == (uint32_t)cw && FGE.ls4h == (uint32_t)ch
+            && FGE.ls4fmt == x->fmt && FGE.ls4flow == flow) return 1;
+        if (FGE.ls4) {
+            pthread_mutex_lock(&g_qmu); vkDeviceWaitIdle(g_dev); pthread_mutex_unlock(&g_qmu);
+            lsfg4_vk_destroy(FGE.ls4); FGE.ls4 = NULL;
+        }
+        if (!dir || !*dir) return fg_ls_fallback("the Lossless Scaling shaders are not imported");
+        char why[256] = {0};
+        static const LSFG4VkApi api = {
+            .getMemoryProperties = vkGetPhysicalDeviceMemoryProperties,
+            .getProperties = vkGetPhysicalDeviceProperties,
+            .getFormatProperties = vkGetPhysicalDeviceFormatProperties,
+            .createImage = vkCreateImage, .destroyImage = vkDestroyImage,
+            .getImageMemoryRequirements = vkGetImageMemoryRequirements,
+            .allocateMemory = vkAllocateMemory, .freeMemory = vkFreeMemory,
+            .bindImageMemory = vkBindImageMemory, .createImageView = vkCreateImageView,
+            .destroyImageView = vkDestroyImageView, .createSampler = vkCreateSampler,
+            .destroySampler = vkDestroySampler, .createBuffer = vkCreateBuffer,
+            .destroyBuffer = vkDestroyBuffer, .getBufferMemoryRequirements = vkGetBufferMemoryRequirements,
+            .bindBufferMemory = vkBindBufferMemory, .mapMemory = vkMapMemory, .unmapMemory = vkUnmapMemory,
+            .createDescriptorSetLayout = vkCreateDescriptorSetLayout,
+            .destroyDescriptorSetLayout = vkDestroyDescriptorSetLayout,
+            .createPipelineLayout = vkCreatePipelineLayout, .destroyPipelineLayout = vkDestroyPipelineLayout,
+            .createShaderModule = vkCreateShaderModule, .destroyShaderModule = vkDestroyShaderModule,
+            .createComputePipelines = vkCreateComputePipelines, .destroyPipeline = vkDestroyPipeline,
+            .createDescriptorPool = vkCreateDescriptorPool, .destroyDescriptorPool = vkDestroyDescriptorPool,
+            .allocateDescriptorSets = vkAllocateDescriptorSets, .updateDescriptorSets = vkUpdateDescriptorSets,
+            .cmdPipelineBarrier = vkCmdPipelineBarrier, .cmdCopyImage = vkCmdCopyImage,
+            .cmdClearColorImage = vkCmdClearColorImage, .cmdBindPipeline = vkCmdBindPipeline,
+            .cmdBindDescriptorSets = vkCmdBindDescriptorSets, .cmdDispatch = vkCmdDispatch
+        };
+        FGE.ls4 = lsfg4_vk_create(&api, g_dev, g_pd, x->fmt, (uint32_t)cw, (uint32_t)ch,
+            flow, dir, why, sizeof why);
+        if (!FGE.ls4) return fg_ls_fallback(why[0] ? why : "LSFG 4.0 Vulkan initialization failed");
+        FGE.ls4w = (uint32_t)cw; FGE.ls4h = (uint32_t)ch; FGE.ls4fmt = x->fmt; FGE.ls4flow = flow;
+        FGE.have_prev = 0; memset(FGE.q_live, 0, sizeof FGE.q_live);
+        VLOG("Lossless Scaling 4.0 ready: %dx%d, motion search %.0f%%, 32 shaders on Paldea's Vulkan device",
+            cw, ch, flow * 100.0f);
+        return 1;
+    }
     if (ls) {
         if (!FGE.ls_tried) { FGE.ls_tried = 1; const char *d = getenv("DM_LSFG_DIR");
             if (g_api < VK_API_VERSION_1_3) return fg_ls_fallback("it needs a Vulkan 1.3 driver");
@@ -8578,13 +8623,13 @@ static void present_window_locked(vtex *x, const int crop[4]) {
     if (!fg) { FGE.have_prev = 0; FGE.ls.n = 0; }   // (the copy of the frame before goes stale the moment a frame is not copied; Lossless Scaling's history starts again)
     // HUD-free: the frames it works from are the scene copies, the HUD put back from the frame as shown (nvn_fgen.h hud, nvn_lsfg.h ls_hud). A switch between the two
     //   kinds: the frames before are of the other kind, no picture from them (decided before the swapchain images are asked for)
-    int hf = fg && hf_can && (fgm != 3 || ls_hud_ok(&FGE.ls));
+    int hf = fg && hf_can && (fgm == 3 ? ls_hud_ok(&FGE.ls) : fgm != 4);
     if (hf) FGE.hf_ever = 1;
     if (fg && hf != FGE.hf_last) { FGE.have_prev = 0; FGE.ls.n = 0; }
     FGE.hf_last = hf;
     int ng_plan = 0;
     if (fg) { FGE.g.debug = fgm == 2;
-        if (fgm == 3 && fg_always()) {   // Lossless Scaling, always on: Peanut's pacer (a hitch or a drained-queue burst is skipped, then settled for 1 s; a slow game is not)
+        if ((fgm == 3 || fgm == 4) && fg_always()) {   // Lossless Scaling, always on: Peanut's pacer (a hitch or a drained-queue burst is skipped, then settled for 1 s; a slow game is not)
             int tg = lsfg_target();   // 0: lsfg_mult() - 1 pictures every frame; else as many as hold that output rate, 0..3 a frame
             lsfg_plan lp = lsfg_pacer_plan(&g_lspace, LS_MAXGEN, lsfg_mult(), tg, (double)t_arr / 1e9);
             ng_plan = (int)lp.generations; if (ng_plan > LS_MAXGEN) ng_plan = LS_MAXGEN;
@@ -8592,7 +8637,7 @@ static void present_window_locked(vtex *x, const int crop[4]) {
                 double n = (double)(period > (uint64_t)(g_lspace.smoothed_interval * 1e9) ? period : (uint64_t)(g_lspace.smoothed_interval * 1e9)) / (double)g_refresh_ns;
                 int fit = n < 1.9 ? 0 : (int)(n + 0.1) - 1;
                 if (ng_plan > fit) { ng_plan = fit; g_lspace.issued = (size_t)fit; } }
-            gen = ng_plan > 0 && FGE.have_prev && FGE.ls.n >= 2; }
+            gen = ng_plan > 0 && FGE.have_prev && (fgm != 3 || FGE.ls.n >= 2); }
         else { if (fgm == 3) memset(&g_lspace, 0, sizeof g_lspace); gen = fg_plan_frame(&FGE.plan, t_arr, period) && FGE.have_prev && (fgm != 3 || FGE.ls.n >= 2); } }
     else memset(&g_lspace, 0, sizeof g_lspace);   // (lsfg: three frames of history first)
     // left out: a still pair (two read-backs in a row, nvn_fgcut.h) and a frame without the scene once HUD-free has worked (a full-screen menu, a loading screen:
@@ -8605,7 +8650,7 @@ static void present_window_locked(vtex *x, const int crop[4]) {
     if (r && r != VK_SUBOPTIMAL_KHR) return;
     imgs[0] = ii;
     if (gen) {   // an image more for each picture after the first and for the real frame; none free within 4 ms: fewer pictures (evenly spaced still), or the frame alone
-        int want = fgm == 3 ? (fg_always() ? ng_plan : lsfg_mult() - 1) : 1;
+        int want = (fgm == 3 || fgm == 4) ? (fg_always() ? ng_plan : lsfg_mult() - 1) : 1;
         for (int k = 0; k < want; k++) { VkResult r2 = vkAcquireNextImageKHR(g_dev, W.sc, 4000000ull, FGE.acqx[sl][k], VK_NULL_HANDLE, &imgs[1 + k]);
             if (r2 != VK_SUCCESS && r2 != VK_SUBOPTIMAL_KHR) break;
             npic++; }
@@ -8618,12 +8663,14 @@ static void present_window_locked(vtex *x, const int crop[4]) {
     int flip = atomic_load(&g_origin_ll);
     pres_src real = { x, VK_NULL_HANDLE, VK_NULL_HANDLE, 0, 0, cx, cy, cw, ch };
     if (fg) {   // the frame copied (the game draws over its own next), its brightness pyramid, and with a frame before it the picture between the two
-        fgen *g = &FGE.g; lsfg *ls = fgm == 3 ? &FGE.ls : NULL; int p = FGE.p ^= 1; uint64_t c0 = mono_ns();
+        fgen *g = &FGE.g; lsfg *ls = fgm == 3 ? &FGE.ls : NULL; int ls4 = fgm == 4; int p = FGE.p ^= 1; uint64_t c0 = mono_ns();
         if (FGE.qp && gen) { vkCmdResetQueryPool(cb, FGE.qp, sl * 2, 2); vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, FGE.qp, sl * 2); }
-        if (ls) ls_begin(ls, cb); else fg_begin(g, cb);
+        if (ls) ls_begin(ls, cb); else if (!ls4) fg_begin(g, cb);
         VkImageCopy ic = { { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { cx, cy, 0 }, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 }, { (uint32_t)cw, (uint32_t)ch, 1 } };
-        if (!ls) g->hud_on = hf;
-        if (ls && ls->w != (uint32_t)cw) {   // work size: the frame (or its scene) scaled down into c[p]; HUD-free: the scene also kept at the frame's size for the HUD rule
+        if (!ls && !ls4) g->hud_on = hf;
+        if (ls4) {
+            lsfg4_vk_ingest(FGE.ls4, cb, x->img, cx, cy, (uint32_t)p);
+        } else if (ls && ls->w != (uint32_t)cw) {   // work size: the frame (or its scene) scaled down into c[p]; HUD-free: the scene also kept at the frame's size for the HUD rule
             VkImageBlit b = { { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { { hf ? 0 : cx, hf ? 0 : cy, 0 }, { (hf ? 0 : cx) + cw, (hf ? 0 : cy) + ch, 1 } },
                               { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { { 0, 0, 0 }, { (int32_t)ls->w, (int32_t)ls->h, 1 } } };
             vkCmdBlitImage(cb, hf ? g_hp_simg : x->img, VK_IMAGE_LAYOUT_GENERAL, ls->c[p].img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_LINEAR);
@@ -8634,7 +8681,17 @@ static void present_window_locked(vtex *x, const int crop[4]) {
             vkCmdCopyImage(cb, g_hp_simg, VK_IMAGE_LAYOUT_GENERAL, ls ? ls->c[p].img : g->c[p].img, VK_IMAGE_LAYOUT_GENERAL, 1, &sc);
             vkCmdCopyImage(cb, x->img, VK_IMAGE_LAYOUT_GENERAL, ls ? ls->hud.img : g->hud.img, VK_IMAGE_LAYOUT_GENERAL, 1, &ic); }
         else vkCmdCopyImage(cb, x->img, VK_IMAGE_LAYOUT_GENERAL, ls ? ls->c[p].img : g->c[p].img, VK_IMAGE_LAYOUT_GENERAL, 1, &ic);
-        if (ls) {   // (its own barriers: the copy is made visible to its compute passes)
+        if (ls4) {
+            if (gen) {
+                for (int k = 0; k < npic; ++k) {
+                    VkImage image = lsfg4_vk_generate(FGE.ls4, cb, (uint32_t)p, (uint32_t)npic, (uint32_t)k);
+                    VkImageView view = lsfg4_vk_generate_view(FGE.ls4, (uint32_t)npic, (uint32_t)k);
+                    if (FGE.qp && k == npic - 1) { vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, FGE.qp, sl * 2 + 1); FGE.q_live[sl] = 1; FGE.q_pics[sl] = npic; }
+                    pres_src mid = { NULL, image, view, (uint32_t)cw, (uint32_t)ch, 0, 0, cw, ch };
+                    present_compose(cb, imgs[k], &mid, flip);
+                }
+            }
+        } else if (ls) {   // (its own barriers: the copy is made visible to its compute passes)
             int ha = 0;   // the head guard's own HUD pass, when HUD-free is off (below)
             {   // head guard (nvn_lsfg.h ls_hud): the scene's depth copy; a new copy image is named once the device is idle
                 int zgen = g_hp_zimg ? g_hp_zgen : 0;

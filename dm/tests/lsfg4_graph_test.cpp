@@ -171,6 +171,21 @@ std::vector<uint8_t> module(uint32_t width, uint32_t height, const std::vector<u
     return bytes;
 }
 
+void checkDescriptorLayouts() {
+    for (uint32_t id = kFirstShader; id <= kLastShader; ++id) {
+        const auto& layout = shaderLayout(id);
+        const uint32_t imageDescriptors = static_cast<uint32_t>(layout.borderSampler)
+            + static_cast<uint32_t>(layout.edgeSampler) + layout.inputs + layout.outputs;
+        const uint32_t writes = imageDescriptors + static_cast<uint32_t>(layout.constants);
+        require(imageDescriptors <= 16, "descriptor image-info capacity exceeded by shader " + std::to_string(id));
+        require(writes <= 20, "descriptor write capacity exceeded by shader " + std::to_string(id));
+    }
+    const auto& generate = shaderLayout(404);
+    require(generate.constants && generate.borderSampler && generate.edgeSampler
+        && generate.inputs == 13 && generate.outputs == 1,
+        "LSFG4 generation shader descriptor layout changed unexpectedly");
+}
+
 void checkWorkgroups() {
     for (uint32_t shader = kFirstShader; shader <= kLastShader; ++shader) {
         const bool expected = (shader >= 405 && shader <= 415)
@@ -225,6 +240,7 @@ int main(int argc, char** argv) {
             for (const float scale : { 0.25F, 0.3F, 0.5F, 0.7F, 1.0F })
                 for (const bool wideColor : { false, true })
                     check(width, height, scale, wideColor);
+        checkDescriptorLayouts();
         checkWorkgroups();
         // Known level counts: the shorter side is halved until the next level would be one texel.
         require(buildGraph(1920, 1080, 1.0F, false).levels == 9, "1080p levels");

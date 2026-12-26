@@ -97,7 +97,7 @@ struct Step { Pass pass; VkDescriptorSet set{VK_NULL_HANDLE}; uint32_t dynamicOf
 }
 
 struct LSFG4VkContext {
-    const LSFG4VkApi* api{};
+    LSFG4VkApi api{};
     VkDevice device{};
     VkPhysicalDevice physical{};
     VkFormat frameFormat{};
@@ -140,17 +140,17 @@ void barrier(LSFG4VkContext& c, VkCommandBuffer cb, VkPipelineStageFlags src,
              VkPipelineStageFlags dst, VkAccessFlags srcAccess, VkAccessFlags dstAccess) {
     VkMemoryBarrier mb{VK_STRUCTURE_TYPE_MEMORY_BARRIER};
     mb.srcAccessMask = srcAccess; mb.dstAccessMask = dstAccess;
-    c.api->cmdPipelineBarrier(cb, src, dst, 0, 1, &mb, 0, nullptr, 0, nullptr);
+    c.api.cmdPipelineBarrier(cb, src, dst, 0, 1, &mb, 0, nullptr, 0, nullptr);
 }
 void dispatch(LSFG4VkContext& c, VkCommandBuffer cb, const Step& step) {
     barrier(c, cb, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
         VK_ACCESS_SHADER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);
     const uint32_t ix = step.pass.shader - kFirstShader;
-    c.api->cmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, c.pipelines.at(ix));
+    c.api.cmdBindPipeline(cb, VK_PIPELINE_BIND_POINT_COMPUTE, c.pipelines.at(ix));
     const uint32_t count = shaderLayout(step.pass.shader).constants ? 1u : 0u;
-    c.api->cmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE,
+    c.api.cmdBindDescriptorSets(cb, VK_PIPELINE_BIND_POINT_COMPUTE,
         c.pipelineLayouts.at(ix), 0, 1, &step.set, count, count ? &step.dynamicOffset : nullptr);
-    c.api->cmdDispatch(cb, step.pass.groupsX, step.pass.groupsY, 1);
+    c.api.cmdDispatch(cb, step.pass.groupsX, step.pass.groupsY, 1);
 }
 VkDescriptorSet makeSet(LSFG4VkContext& c, const Pass& pass, uint32_t slot,
                         uint32_t count, uint32_t gen) {
@@ -160,7 +160,7 @@ VkDescriptorSet makeSet(LSFG4VkContext& c, const Pass& pass, uint32_t slot,
     ai.descriptorPool = c.descriptorPool; ai.descriptorSetCount = 1;
     ai.pSetLayouts = &c.setLayouts.at(ix);
     VkDescriptorSet set{};
-    if (c.api->allocateDescriptorSets(c.device, &ai, &set) != VK_SUCCESS)
+    if (c.api.allocateDescriptorSets(c.device, &ai, &set) != VK_SUCCESS)
         throw std::runtime_error("LSFG4: descriptor set allocation failed");
     std::array<VkWriteDescriptorSet, 20> writes{};
     std::array<VkDescriptorImageInfo, 16> imageInfos{};
@@ -187,7 +187,7 @@ VkDescriptorSet makeSet(LSFG4VkContext& c, const Pass& pass, uint32_t slot,
         writeImage(VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, {VK_NULL_HANDLE, inputView(c, ref, slot), VK_IMAGE_LAYOUT_GENERAL});
     for (size_t i = 0; i < pass.outputs.size(); ++i)
         writeImage(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, {VK_NULL_HANDLE, outputView(c, pass.outputs[i], slot, count, gen, static_cast<uint32_t>(i)), VK_IMAGE_LAYOUT_GENERAL});
-    c.api->updateDescriptorSets(c.device, writeCount, writes.data(), 0, nullptr);
+    c.api.updateDescriptorSets(c.device, writeCount, writes.data(), 0, nullptr);
     return set;
 }
 Step makeStep(LSFG4VkContext& c, const Pass& pass, uint32_t slot,
@@ -206,10 +206,10 @@ void createPipelineObjects(LSFG4VkContext& c, const char* directory) {
     si.mipmapMode = VK_SAMPLER_MIPMAP_MODE_NEAREST;
     si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_BORDER;
     si.borderColor = VK_BORDER_COLOR_FLOAT_TRANSPARENT_BLACK; si.maxLod = 0;
-    if (c.api->createSampler(c.device, &si, nullptr, &c.borderSampler) != VK_SUCCESS)
+    if (c.api.createSampler(c.device, &si, nullptr, &c.borderSampler) != VK_SUCCESS)
         throw std::runtime_error("LSFG4: border sampler creation failed");
     si.addressModeU = si.addressModeV = si.addressModeW = VK_SAMPLER_ADDRESS_MODE_CLAMP_TO_EDGE;
-    if (c.api->createSampler(c.device, &si, nullptr, &c.edgeSampler) != VK_SUCCESS)
+    if (c.api.createSampler(c.device, &si, nullptr, &c.edgeSampler) != VK_SUCCESS)
         throw std::runtime_error("LSFG4: edge sampler creation failed");
     for (uint32_t id = kFirstShader; id <= kLastShader; ++id) {
         const uint32_t ix = id - kFirstShader;
@@ -227,11 +227,11 @@ void createPipelineObjects(LSFG4VkContext& c, const char* directory) {
             VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1, VK_SHADER_STAGE_COMPUTE_BIT, nullptr});
         VkDescriptorSetLayoutCreateInfo dli{VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO};
         dli.bindingCount = static_cast<uint32_t>(bindings.size()); dli.pBindings = bindings.data();
-        if (c.api->createDescriptorSetLayout(c.device, &dli, nullptr, &c.setLayouts[ix]) != VK_SUCCESS)
+        if (c.api.createDescriptorSetLayout(c.device, &dli, nullptr, &c.setLayouts[ix]) != VK_SUCCESS)
             throw std::runtime_error("LSFG4: descriptor layout creation failed");
         VkPipelineLayoutCreateInfo pli{VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO};
         pli.setLayoutCount = 1; pli.pSetLayouts = &c.setLayouts[ix];
-        if (c.api->createPipelineLayout(c.device, &pli, nullptr, &c.pipelineLayouts[ix]) != VK_SUCCESS)
+        if (c.api.createPipelineLayout(c.device, &pli, nullptr, &c.pipelineLayouts[ix]) != VK_SUCCESS)
             throw std::runtime_error("LSFG4: pipeline layout creation failed");
         const std::string path = std::string(directory) + "/lsfg40/" + std::to_string(id) + ".spv";
         std::ifstream file(path, std::ios::binary | std::ios::ate);
@@ -246,14 +246,14 @@ void createPipelineObjects(LSFG4VkContext& c, const char* directory) {
         VkShaderModuleCreateInfo mi{VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO};
         mi.codeSize = static_cast<size_t>(size); mi.pCode = words.data();
         VkShaderModule module{};
-        if (c.api->createShaderModule(c.device, &mi, nullptr, &module) != VK_SUCCESS)
+        if (c.api.createShaderModule(c.device, &mi, nullptr, &module) != VK_SUCCESS)
             throw std::runtime_error("LSFG4: shader module creation failed");
         VkComputePipelineCreateInfo pi{VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO};
         pi.layout = c.pipelineLayouts[ix];
         pi.stage = {VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO};
         pi.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT; pi.stage.module = module; pi.stage.pName = "main";
-        const VkResult result = c.api->createComputePipelines(c.device, VK_NULL_HANDLE, 1, &pi, nullptr, &c.pipelines[ix]);
-        c.api->destroyShaderModule(c.device, module, nullptr);
+        const VkResult result = c.api.createComputePipelines(c.device, VK_NULL_HANDLE, 1, &pi, nullptr, &c.pipelines[ix]);
+        c.api.destroyShaderModule(c.device, module, nullptr);
         if (result != VK_SUCCESS) throw std::runtime_error("LSFG4: compute pipeline creation failed");
     }
     const VkDescriptorPoolSize sizes[] = {
@@ -264,28 +264,28 @@ void createPipelineObjects(LSFG4VkContext& c, const char* directory) {
     };
     VkDescriptorPoolCreateInfo dpi{VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO};
     dpi.maxSets = 2048; dpi.poolSizeCount = 4; dpi.pPoolSizes = sizes;
-    if (c.api->createDescriptorPool(c.device, &dpi, nullptr, &c.descriptorPool) != VK_SUCCESS)
+    if (c.api.createDescriptorPool(c.device, &dpi, nullptr, &c.descriptorPool) != VK_SUCCESS)
         throw std::runtime_error("LSFG4: descriptor pool creation failed");
 }
 void createConstants(LSFG4VkContext& c) {
-    VkPhysicalDeviceProperties properties{}; c.api->getProperties(c.physical, &properties);
+    VkPhysicalDeviceProperties properties{}; c.api.getProperties(c.physical, &properties);
     const VkDeviceSize alignment = std::max<VkDeviceSize>(properties.limits.minUniformBufferOffsetAlignment, 16);
     c.constantStride = static_cast<uint32_t>((sizeof(Constants) + alignment - 1) / alignment * alignment);
     VkBufferCreateInfo bi{VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO};
     bi.size = static_cast<VkDeviceSize>(7) * c.constantStride;
     bi.usage = VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT; bi.sharingMode = VK_SHARING_MODE_EXCLUSIVE;
-    if (c.api->createBuffer(c.device, &bi, nullptr, &c.constantsBuffer) != VK_SUCCESS)
+    if (c.api.createBuffer(c.device, &bi, nullptr, &c.constantsBuffer) != VK_SUCCESS)
         throw std::runtime_error("LSFG4: constants buffer creation failed");
-    VkMemoryRequirements req{}; c.api->getBufferMemoryRequirements(c.device, c.constantsBuffer, &req);
+    VkMemoryRequirements req{}; c.api.getBufferMemoryRequirements(c.device, c.constantsBuffer, &req);
     VkMemoryAllocateInfo ai{VK_STRUCTURE_TYPE_MEMORY_ALLOCATE_INFO};
     ai.allocationSize = req.size;
-    ai.memoryTypeIndex = memoryType(*c.api, c.physical, req.memoryTypeBits,
+    ai.memoryTypeIndex = memoryType(c.api, c.physical, req.memoryTypeBits,
         VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT);
-    if (c.api->allocateMemory(c.device, &ai, nullptr, &c.constantsMemory) != VK_SUCCESS
-        || c.api->bindBufferMemory(c.device, c.constantsBuffer, c.constantsMemory, 0) != VK_SUCCESS)
+    if (c.api.allocateMemory(c.device, &ai, nullptr, &c.constantsMemory) != VK_SUCCESS
+        || c.api.bindBufferMemory(c.device, c.constantsBuffer, c.constantsMemory, 0) != VK_SUCCESS)
         throw std::runtime_error("LSFG4: constants memory allocation failed");
     void* mapped{};
-    if (c.api->mapMemory(c.device, c.constantsMemory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS)
+    if (c.api.mapMemory(c.device, c.constantsMemory, 0, VK_WHOLE_SIZE, 0, &mapped) != VK_SUCCESS)
         throw std::runtime_error("LSFG4: constants mapping failed");
     c.constantsMap = static_cast<uint8_t*>(mapped);
     for (uint32_t block = 0; block < 7; ++block) {
@@ -309,22 +309,22 @@ void buildSteps(LSFG4VkContext& c) {
     }
 }
 void cleanup(LSFG4VkContext& c) {
-    if (c.constantsMap) c.api->unmapMemory(c.device, c.constantsMemory);
-    if (c.constantsBuffer) c.api->destroyBuffer(c.device, c.constantsBuffer, nullptr);
-    if (c.constantsMemory) c.api->freeMemory(c.device, c.constantsMemory, nullptr);
-    if (c.descriptorPool) c.api->destroyDescriptorPool(c.device, c.descriptorPool, nullptr);
+    if (c.constantsMap) c.api.unmapMemory(c.device, c.constantsMemory);
+    if (c.constantsBuffer) c.api.destroyBuffer(c.device, c.constantsBuffer, nullptr);
+    if (c.constantsMemory) c.api.freeMemory(c.device, c.constantsMemory, nullptr);
+    if (c.descriptorPool) c.api.destroyDescriptorPool(c.device, c.descriptorPool, nullptr);
     for (size_t i = 0; i < kShaderCount; ++i) {
-        if (c.pipelines[i]) c.api->destroyPipeline(c.device, c.pipelines[i], nullptr);
-        if (c.pipelineLayouts[i]) c.api->destroyPipelineLayout(c.device, c.pipelineLayouts[i], nullptr);
-        if (c.setLayouts[i]) c.api->destroyDescriptorSetLayout(c.device, c.setLayouts[i], nullptr);
+        if (c.pipelines[i]) c.api.destroyPipeline(c.device, c.pipelines[i], nullptr);
+        if (c.pipelineLayouts[i]) c.api.destroyPipelineLayout(c.device, c.pipelineLayouts[i], nullptr);
+        if (c.setLayouts[i]) c.api.destroyDescriptorSetLayout(c.device, c.setLayouts[i], nullptr);
     }
-    if (c.borderSampler) c.api->destroySampler(c.device, c.borderSampler, nullptr);
-    if (c.edgeSampler) c.api->destroySampler(c.device, c.edgeSampler, nullptr);
-    for (auto& im : c.images) destroyImage(*c.api, c.device, im);
-    for (auto& im : c.frames) destroyImage(*c.api, c.device, im);
-    for (auto& im : c.outputs) destroyImage(*c.api, c.device, im);
-    destroyImage(*c.api, c.device, c.dummy);
-    for (auto& im : c.dummyOutputs) destroyImage(*c.api, c.device, im);
+    if (c.borderSampler) c.api.destroySampler(c.device, c.borderSampler, nullptr);
+    if (c.edgeSampler) c.api.destroySampler(c.device, c.edgeSampler, nullptr);
+    for (auto& im : c.images) destroyImage(c.api, c.device, im);
+    for (auto& im : c.frames) destroyImage(c.api, c.device, im);
+    for (auto& im : c.outputs) destroyImage(c.api, c.device, im);
+    destroyImage(c.api, c.device, c.dummy);
+    for (auto& im : c.dummyOutputs) destroyImage(c.api, c.device, im);
 }
 }
 
@@ -336,7 +336,7 @@ LSFG4VkContext* lsfg4_vk_create(const LSFG4VkApi* api, VkDevice device,
     try {
         if (!api || !shaderDirectory || width < 64 || height < 64)
             throw std::runtime_error("LSFG4: invalid initialization arguments");
-        c = new LSFG4VkContext{}; c->api = api; c->device = device; c->physical = physicalDevice;
+        c = new LSFG4VkContext{}; c->api = *api; c->device = device; c->physical = physicalDevice;
         c->frameFormat = frameFormat; c->width = width; c->height = height; c->flowScale = flowScale;
         if (frameFormat != VK_FORMAT_R8G8B8A8_UNORM
             && frameFormat != VK_FORMAT_B8G8R8A8_UNORM
@@ -344,12 +344,12 @@ LSFG4VkContext* lsfg4_vk_create(const LSFG4VkApi* api, VkDevice device,
             && frameFormat != VK_FORMAT_B8G8R8A8_SRGB
             && frameFormat != VK_FORMAT_R16G16B16A16_SFLOAT)
             throw std::runtime_error("LSFG4: this frame format is not supported by the SDR/HDR colour path");
-        checkFormat(*api, physicalDevice, VK_FORMAT_R8G8B8A8_UNORM);
-        checkFormat(*api, physicalDevice, VK_FORMAT_R8_UNORM);
-        checkFormat(*api, physicalDevice, VK_FORMAT_R16_SFLOAT);
-        checkFormat(*api, physicalDevice, VK_FORMAT_R16G16_SFLOAT);
-        checkFormat(*api, physicalDevice, VK_FORMAT_R16G16B16A16_SFLOAT);
-        checkFrameFormat(*api, physicalDevice, frameFormat);
+        checkFormat(c->api, physicalDevice, VK_FORMAT_R8G8B8A8_UNORM);
+        checkFormat(c->api, physicalDevice, VK_FORMAT_R8_UNORM);
+        checkFormat(c->api, physicalDevice, VK_FORMAT_R16_SFLOAT);
+        checkFormat(c->api, physicalDevice, VK_FORMAT_R16G16_SFLOAT);
+        checkFormat(c->api, physicalDevice, VK_FORMAT_R16G16B16A16_SFLOAT);
+        checkFrameFormat(c->api, physicalDevice, frameFormat);
         c->graph = buildGraph(width, height, flowScale, frameFormat == VK_FORMAT_R16G16B16A16_SFLOAT);
         createPipelineObjects(*c, shaderDirectory);
         createConstants(*c);
@@ -357,18 +357,18 @@ LSFG4VkContext* lsfg4_vk_create(const LSFG4VkApi* api, VkDevice device,
         c->images.resize(c->graph.images.size());
         for (size_t i = 0; i < c->images.size(); ++i) {
             const auto& d = c->graph.images[i];
-            makeImage(*api, device, physicalDevice, c->images[i], d.width, d.height,
+            makeImage(c->api, device, physicalDevice, c->images[i], d.width, d.height,
                 imageFormat(d.format), workUsage);
         }
         const VkImageUsageFlags frameUsage = VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-        for (auto& im : c->frames) makeImage(*api, device, physicalDevice, im, width, height, frameFormat, frameUsage);
+        for (auto& im : c->frames) makeImage(c->api, device, physicalDevice, im, width, height, frameFormat, frameUsage);
         const VkFormat outFormat = frameFormat == VK_FORMAT_R16G16B16A16_SFLOAT
             ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
         for (auto& im : c->outputs)
-            makeImage(*api, device, physicalDevice, im, width, height, outFormat,
+            makeImage(c->api, device, physicalDevice, im, width, height, outFormat,
                 VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
-        makeImage(*api, device, physicalDevice, c->dummy, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, workUsage);
-        for (auto& im : c->dummyOutputs) makeImage(*api, device, physicalDevice, im, 1, 1,
+        makeImage(c->api, device, physicalDevice, c->dummy, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, workUsage);
+        for (auto& im : c->dummyOutputs) makeImage(c->api, device, physicalDevice, im, 1, 1,
             VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         buildSteps(*c);
         return c;
@@ -399,9 +399,9 @@ void lsfg4_vk_ingest(LSFG4VkContext* c, VkCommandBuffer cb, VkImage source, int3
             ib.oldLayout = VK_IMAGE_LAYOUT_UNDEFINED; ib.newLayout = VK_IMAGE_LAYOUT_GENERAL;
             ib.srcQueueFamilyIndex = ib.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED;
             ib.image = im.image; ib.subresourceRange = range;
-            c->api->cmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
+            c->api.cmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT,
                 0, 0, nullptr, 0, nullptr, 1, &ib);
-            c->api->cmdClearColorImage(cb, im.image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &range);
+            c->api.cmdClearColorImage(cb, im.image, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &range);
         };
         for (auto& im : c->images) clear(im);
         for (auto& im : c->frames) clear(im);
@@ -419,7 +419,7 @@ void lsfg4_vk_ingest(LSFG4VkContext* c, VkCommandBuffer cb, VkImage source, int3
     copy.srcOffset = {sourceX, sourceY, 0};
     copy.dstSubresource = {VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1};
     copy.extent = {c->width, c->height, 1};
-    c->api->cmdCopyImage(cb, source, VK_IMAGE_LAYOUT_GENERAL,
+    c->api.cmdCopyImage(cb, source, VK_IMAGE_LAYOUT_GENERAL,
         c->frames[slot].image, VK_IMAGE_LAYOUT_GENERAL, 1, &copy);
     barrier(*c, cb, VK_PIPELINE_STAGE_TRANSFER_BIT, VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
         VK_ACCESS_TRANSFER_WRITE_BIT, VK_ACCESS_SHADER_READ_BIT | VK_ACCESS_SHADER_WRITE_BIT);

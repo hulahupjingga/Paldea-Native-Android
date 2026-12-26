@@ -18,6 +18,13 @@ on:
       - '.github/workflows/lsfg4-graph.yml'
 
 jobs:
+  backend:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile LSFG4 Vulkan backend
+        run: |
+          c++ -std=c++20 -O2 -Wall -Wextra -Werror -Idm/third_party/vulkan-headers/include -Idm/gfx/nvn -c dm/gfx/nvn/lsfg4_vk.cpp -o /tmp/lsfg4-vk.o
   graph:
     runs-on: ubuntu-24.04
     steps:

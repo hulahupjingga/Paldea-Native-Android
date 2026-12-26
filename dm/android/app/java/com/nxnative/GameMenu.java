@@ -290,9 +290,13 @@ public final class GameMenu {
         //   Lossless Scaling's (nvn_lsfg.h): offered once the player has imported their own Lossless.dll (its shaders, converted, in files/lsfg)
         String[][] fgc = { { "", t(a, "Off"), "" },
             { "on", t(a, "On"), t(a, "On: a picture is made between each two of the game's frames, so 30 fps moves like 60; your input shows a little later") },
-            { "lsfg", "Lossless Scaling", t(a, "Lossless Scaling: the in-between picture made by your own copy of Lossless Scaling's frame generation (sharper motion, needs a faster GPU)") } };
+            { "lsfg", "Lossless Scaling 3.1", t(a, "Lossless Scaling 3.1: frame generation from your own Lossless.dll, using the original 3.1 motion pipeline") },
+            { "lsfg4", "Lossless Scaling 4.0", t(a, "Lossless Scaling 4.0: frame generation from your own Lossless.dll, using the newer 4.0 motion-search pipeline") } };
+        String[][] framegenChoices = GameSettings.hasLsfg4(a) ? fgc
+            : GameSettings.hasLsfg(a) ? java.util.Arrays.copyOf(fgc, 3)
+            : java.util.Arrays.copyOf(fgc, 2);
         if (!GameSettings.framegenOpen(a)) { lockedNote(a, t(a, "Frame generation (experimental)")); } else {   // (no longer locked: android_main.c)
-        choice(a, "DM_FRAMEGEN", t(a, "Frame generation (experimental)"), GameSettings.hasLsfg(a) ? fgc : java.util.Arrays.copyOf(fgc, 2));
+        choice(a, "DM_FRAMEGEN", t(a, "Frame generation (experimental)"), framegenChoices);
         { String fn = framegenNote(a); if (fn != null) note(a, fn); }   // (paused under 25 fps, or cut off for the GPU's time: said here, not only in the log)
         if (GameSettings.hasLsfg(a))   // Lossless Scaling's pictures a game frame (nvn_vk.c lsfg_mult); Auto: as many as the display's rate divides evenly
             choice(a, "DM_LSFG_MULT", t(a, "Lossless Scaling pictures"), new String[][] {

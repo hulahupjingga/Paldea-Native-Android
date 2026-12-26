@@ -8297,7 +8297,7 @@ static int fg_ready(vtex *x, int32_t cx, int32_t cy, int32_t cw, int32_t ch, flo
         }
         if (!dir || !*dir) return fg_ls_fallback("the Lossless Scaling shaders are not imported");
         char why[256] = {0};
-        static const LSFG4VkApi api = {
+        const LSFG4VkApi api = {
             .getMemoryProperties = vkGetPhysicalDeviceMemoryProperties,
             .getProperties = vkGetPhysicalDeviceProperties,
             .getFormatProperties = vkGetPhysicalDeviceFormatProperties,

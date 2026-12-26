@@ -3,7 +3,7 @@
 // LSFG 4.0 compute backend embedded in Paldea's existing Vulkan device and command queue.
 // No Vulkan instance/device/session is created here.
 #include "lsfg4_graph.hpp"
-#include <vulkan/vulkan.h>
+#include <vulkan/vulkan_core.h>
 #include <cstddef>
 #include <cstdint>
 

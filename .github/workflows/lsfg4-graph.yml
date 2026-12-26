@@ -27,14 +27,15 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
-      - uses: android-actions/setup-android@v3
-      - name: Install Android NDK
-        run: sdkmanager --install "ndk;27.2.12479018"
+      - uses: nwtgck/actions-setup-ndk@v1
+        with:
+          ndk-version: r27c
+          add-to-path: false
       - name: Build Paldea native library with LSFG4
         run: |
           make -C dm/android -f Makefile.host \
             GAME=01001F5010DFA000 \
-            NDK="$ANDROID_HOME/ndk/27.2.12479018" lib
+            NDK="$ANDROID_NDK_HOME" lib
 
   backend:
     runs-on: ubuntu-24.04

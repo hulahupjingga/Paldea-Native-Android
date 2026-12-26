@@ -7464,7 +7464,7 @@ static int swap_ensure_now(void *win, int srgb) {
     { const char *e = getenv("DM_VK_PRESENT"); VkPresentModeKHR want = !e || !strcmp(e, "mailbox") ? VK_PRESENT_MODE_MAILBOX_KHR : !strcmp(e, "immediate") ? VK_PRESENT_MODE_IMMEDIATE_KHR : VK_PRESENT_MODE_FIFO_KHR;
       uint32_t npm = 0; vkGetPhysicalDeviceSurfacePresentModesKHR(g_pd, W.surf, &npm, NULL); VkPresentModeKHR pms[16]; if (npm > 16) npm = 16; vkGetPhysicalDeviceSurfacePresentModesKHR(g_pd, W.surf, &npm, pms);
       for (uint32_t i = 0; i < npm; i++) if (pms[i] == want) pm = want; }
-    uint32_t n = caps.minImageCount + (framegen_mode() == 3 ? 4 : pm == VK_PRESENT_MODE_MAILBOX_KHR || framegen_mode() ? 2 : 1);   // (frame generation holds two images at once: the in-between picture and the real frame; Lossless Scaling's up to four, 4x) if (caps.maxImageCount && n > caps.maxImageCount) n = caps.maxImageCount;
+    uint32_t n = caps.minImageCount + ((framegen_mode() == 3 || framegen_mode() == 4) ? 4 : pm == VK_PRESENT_MODE_MAILBOX_KHR || framegen_mode() ? 2 : 1);   // (frame generation holds two images at once: the in-between picture and the real frame; Lossless Scaling's up to four, 4x) if (caps.maxImageCount && n > caps.maxImageCount) n = caps.maxImageCount;
     // Pre-rotation (DM_VK_PRETRANSFORM=1, opt-in until checked on phones): the panel's own orientation is portrait and the game landscape, so the compositor turns
     // every frame; with the swapchain made in the panel's orientation (preTransform = currentTransform) the upscaler and the overlay draw the picture already turned
     // and the compositor has nothing to do. Only when the upscaler's pipeline exists: the blit cannot turn the picture
@@ -8088,7 +8088,7 @@ static int framegen_mode(void) {
     const char *e = getenv("DM_FRAMEGEN"); m = e && (!strcmp(e, "on") || !strcmp(e, "1")) ? 1 : e && !strcmp(e, "debug") ? 2 : e && !strcmp(e, "lsfg") ? 3 : e && !strcmp(e, "lsfg4") ? 4 : 0;
     dm_framegen_mode = m; return m;
 }
-static struct { fgen g; lsfg ls; LSFG4VkContext *ls4; uint32_t ls4w, ls4h; VkFormat ls4fmt; float ls4flow; int ls_tried, mult_cap; uint64_t ivl, ivl_last; fg_plan plan; int off, up, p, have_prev, resizes, hf_last, zgen; uint64_t resize_t;
+static struct { fgen g; lsfg ls; LSFG4VkContext *ls4; uint32_t ls4w, ls4h; VkFormat ls4fmt; float ls4flow; uint32_t ls4_frames; int ls_tried, mult_cap; uint64_t ivl, ivl_last; fg_plan plan; int off, up, p, have_prev, resizes, hf_last, zgen; uint64_t resize_t;
                 VkSemaphore acqx[3][LS_MAXGEN], donex[3][LS_MAXGEN]; VkQueryPool qp; double tsper; int q_live[3], q_pics[3]; uint64_t budget;
                 // the pictures after the first one waiting for their time, the real frame last (under g_wmu): pending of them from phead on, presented g_fg_mult = pmult a game frame
                 int pending, phead, pmult; uint32_t pii[LS_MAXGEN]; VkSemaphore pdone[LS_MAXGEN]; uint64_t pdue[LS_MAXGEN], seq, arrived; sem_t wake;
@@ -8323,7 +8323,7 @@ static int fg_ready(vtex *x, int32_t cx, int32_t cy, int32_t cw, int32_t ch, flo
         FGE.ls4 = lsfg4_vk_create(&api, g_dev, g_pd, x->fmt, (uint32_t)cw, (uint32_t)ch,
             flow, dir, why, sizeof why);
         if (!FGE.ls4) return fg_ls_fallback(why[0] ? why : "LSFG 4.0 Vulkan initialization failed");
-        FGE.ls4w = (uint32_t)cw; FGE.ls4h = (uint32_t)ch; FGE.ls4fmt = x->fmt; FGE.ls4flow = flow;
+        FGE.ls4w = (uint32_t)cw; FGE.ls4h = (uint32_t)ch; FGE.ls4fmt = x->fmt; FGE.ls4flow = flow; FGE.ls4_frames = 0;
         FGE.have_prev = 0; memset(FGE.q_live, 0, sizeof FGE.q_live);
         VLOG("Lossless Scaling 4.0 ready: %dx%d, motion search %.0f%%, 32 shaders on Paldea's Vulkan device",
             cw, ch, flow * 100.0f);
@@ -8637,8 +8637,8 @@ static void present_window_locked(vtex *x, const int crop[4]) {
                 double n = (double)(period > (uint64_t)(g_lspace.smoothed_interval * 1e9) ? period : (uint64_t)(g_lspace.smoothed_interval * 1e9)) / (double)g_refresh_ns;
                 int fit = n < 1.9 ? 0 : (int)(n + 0.1) - 1;
                 if (ng_plan > fit) { ng_plan = fit; g_lspace.issued = (size_t)fit; } }
-            gen = ng_plan > 0 && FGE.have_prev && (fgm != 3 || FGE.ls.n >= 2); }
-        else { if (fgm == 3) memset(&g_lspace, 0, sizeof g_lspace); gen = fg_plan_frame(&FGE.plan, t_arr, period) && FGE.have_prev && (fgm != 3 || FGE.ls.n >= 2); } }
+            gen = ng_plan > 0 && FGE.have_prev && (fgm != 3 || FGE.ls.n >= 2) && (fgm != 4 || FGE.ls4_frames > 0); }
+        else { if (fgm == 3) memset(&g_lspace, 0, sizeof g_lspace); gen = fg_plan_frame(&FGE.plan, t_arr, period) && FGE.have_prev && (fgm != 3 || FGE.ls.n >= 2) && (fgm != 4 || FGE.ls4_frames > 0); } }
     else memset(&g_lspace, 0, sizeof g_lspace);   // (lsfg: three frames of history first)
     // left out: a still pair (two read-backs in a row, nvn_fgcut.h) and a frame without the scene once HUD-free has worked (a full-screen menu, a loading screen:
     //   DM_FG_MENU_SKIP=0 keeps them)
@@ -8669,7 +8669,7 @@ static void present_window_locked(vtex *x, const int crop[4]) {
         VkImageCopy ic = { { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { cx, cy, 0 }, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 }, { (uint32_t)cw, (uint32_t)ch, 1 } };
         if (!ls && !ls4) g->hud_on = hf;
         if (ls4) {
-            lsfg4_vk_ingest(FGE.ls4, cb, x->img, cx, cy, (uint32_t)p);
+            lsfg4_vk_ingest(FGE.ls4, cb, x->img, cx, cy, (uint32_t)p); if (FGE.ls4_frames < UINT32_MAX) FGE.ls4_frames++;
         } else if (ls && ls->w != (uint32_t)cw) {   // work size: the frame (or its scene) scaled down into c[p]; HUD-free: the scene also kept at the frame's size for the HUD rule
             VkImageBlit b = { { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { { hf ? 0 : cx, hf ? 0 : cy, 0 }, { (hf ? 0 : cx) + cw, (hf ? 0 : cy) + ch, 1 } },
                               { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { { 0, 0, 0 }, { (int32_t)ls->w, (int32_t)ls->h, 1 } } };

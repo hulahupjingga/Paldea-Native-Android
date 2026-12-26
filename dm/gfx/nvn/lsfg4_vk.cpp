@@ -336,6 +336,12 @@ LSFG4VkContext* lsfg4_vk_create(const LSFG4VkApi* api, VkDevice device,
             throw std::runtime_error("LSFG4: invalid initialization arguments");
         c = new LSFG4VkContext{}; c->api = api; c->device = device; c->physical = physicalDevice;
         c->frameFormat = frameFormat; c->width = width; c->height = height; c->flowScale = flowScale;
+        if (frameFormat != VK_FORMAT_R8G8B8A8_UNORM
+            && frameFormat != VK_FORMAT_B8G8R8A8_UNORM
+            && frameFormat != VK_FORMAT_R8G8B8A8_SRGB
+            && frameFormat != VK_FORMAT_B8G8R8A8_SRGB
+            && frameFormat != VK_FORMAT_R16G16B16A16_SFLOAT)
+            throw std::runtime_error("LSFG4: this frame format is not supported by the SDR/HDR colour path");
         checkFormat(*api, physicalDevice, VK_FORMAT_R8G8B8A8_UNORM);
         checkFormat(*api, physicalDevice, VK_FORMAT_R8_UNORM);
         checkFormat(*api, physicalDevice, VK_FORMAT_R16_SFLOAT);

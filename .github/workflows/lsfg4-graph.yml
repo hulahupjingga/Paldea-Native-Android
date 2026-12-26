@@ -7,6 +7,8 @@ on:
       - 'dm/gfx/nvn/lsfg4_graph.*'
       - 'dm/gfx/nvn/lsfg4_shader.*'
       - 'dm/tests/lsfg4_graph_test.cpp'
+      - 'dm/android/app/jni/lsfg_import.cpp'
+      - 'dm/android/Makefile.host'
       - '.github/workflows/lsfg4-graph.yml'
   pull_request:
     paths:

@@ -48,4 +48,4 @@ jobs:
             -DLSFG_IMPORT_MAIN -Idm/third_party/dxbc-spirv \
             -I"$JAVA_HOME/include" -I"$JAVA_HOME/include/linux" \
             dm/android/app/jni/lsfg_import.cpp "${DxbcSources[@]}" \
-            -lm -ldl -o /tmp/lsfg-import
+            -lm -ldl -lz -o /tmp/lsfg-import

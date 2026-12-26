@@ -1,5 +1,7 @@
 name: Build APK
 on:
+  push:
+    branches: [Lsfg41]
   workflow_dispatch:
     inputs:
       game:
@@ -13,7 +15,7 @@ on:
 env:
   WORK: /home/runner/psa-build
   KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
-  GAME: ${{ inputs.game }}
+  GAME: ${{ inputs.game || '01008F6008C5E000' }}
 
 jobs:
   build:

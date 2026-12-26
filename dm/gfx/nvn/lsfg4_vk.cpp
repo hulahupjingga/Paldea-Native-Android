@@ -162,22 +162,22 @@ VkDescriptorSet makeSet(LSFG4VkContext& c, const Pass& pass, uint32_t slot,
     VkDescriptorSet set{};
     if (c.api->allocateDescriptorSets(c.device, &ai, &set) != VK_SUCCESS)
         throw std::runtime_error("LSFG4: descriptor set allocation failed");
-    std::array<VkWriteDescriptorSet, 16> writes{};
+    std::array<VkWriteDescriptorSet, 20> writes{};
     std::array<VkDescriptorImageInfo, 16> imageInfos{};
     VkDescriptorBufferInfo bufferInfo{c.constantsBuffer, 0, sizeof(Constants)};
-    uint32_t binding = 0, n = 0;
+    uint32_t binding = 0, writeCount = 0, imageCount = 0;
     auto writeImage = [&](VkDescriptorType type, VkDescriptorImageInfo info) {
-        imageInfos[n] = info;
-        writes[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        writes[n].dstSet = set; writes[n].dstBinding = binding++;
-        writes[n].descriptorCount = 1; writes[n].descriptorType = type;
-        writes[n].pImageInfo = &imageInfos[n]; ++n;
+        imageInfos[imageCount] = info;
+        writes[writeCount] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[writeCount].dstSet = set; writes[writeCount].dstBinding = binding++;
+        writes[writeCount].descriptorCount = 1; writes[writeCount].descriptorType = type;
+        writes[writeCount].pImageInfo = &imageInfos[imageCount]; ++imageCount; ++writeCount;
     };
     if (layout.constants) {
-        writes[n] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
-        writes[n].dstSet = set; writes[n].dstBinding = binding++;
-        writes[n].descriptorCount = 1; writes[n].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
-        writes[n].pBufferInfo = &bufferInfo; ++n;
+        writes[writeCount] = {VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET};
+        writes[writeCount].dstSet = set; writes[writeCount].dstBinding = binding++;
+        writes[writeCount].descriptorCount = 1; writes[writeCount].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER_DYNAMIC;
+        writes[writeCount].pBufferInfo = &bufferInfo; ++writeCount;
     }
     if (layout.borderSampler)
         writeImage(VK_DESCRIPTOR_TYPE_SAMPLER, {c.borderSampler, VK_NULL_HANDLE, VK_IMAGE_LAYOUT_UNDEFINED});
@@ -187,7 +187,7 @@ VkDescriptorSet makeSet(LSFG4VkContext& c, const Pass& pass, uint32_t slot,
         writeImage(VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, {VK_NULL_HANDLE, inputView(c, ref, slot), VK_IMAGE_LAYOUT_GENERAL});
     for (size_t i = 0; i < pass.outputs.size(); ++i)
         writeImage(VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, {VK_NULL_HANDLE, outputView(c, pass.outputs[i], slot, count, gen, static_cast<uint32_t>(i)), VK_IMAGE_LAYOUT_GENERAL});
-    c.api->updateDescriptorSets(c.device, n, writes.data(), 0, nullptr);
+    c.api->updateDescriptorSets(c.device, writeCount, writes.data(), 0, nullptr);
     return set;
 }
 Step makeStep(LSFG4VkContext& c, const Pass& pass, uint32_t slot,
@@ -358,7 +358,7 @@ LSFG4VkContext* lsfg4_vk_create(const LSFG4VkApi* api, VkDevice device,
             ? VK_FORMAT_R16G16B16A16_SFLOAT : VK_FORMAT_R8G8B8A8_UNORM;
         for (auto& row : c->outputs) for (auto& im : row)
             makeImage(*api, device, physicalDevice, im, width, height, outFormat,
-                VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT);
+                VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         makeImage(*api, device, physicalDevice, c->dummy, 1, 1, VK_FORMAT_R8G8B8A8_UNORM, workUsage);
         for (auto& im : c->dummyOutputs) makeImage(*api, device, physicalDevice, im, 1, 1,
             VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT);

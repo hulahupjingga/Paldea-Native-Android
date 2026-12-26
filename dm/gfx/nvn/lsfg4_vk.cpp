@@ -291,7 +291,9 @@ void createConstants(LSFG4VkContext& c) {
     for (uint32_t block = 0; block < 7; ++block) {
         const uint32_t count = block == 0 ? 1u : block < 2 ? 1u : block < 4 ? 2u : 3u;
         const uint32_t gen = block == 0 ? 0u : block - 1u - (count - 1u) * count / 2u;
-        Constants k{}; k.inverseFlowScale = 1.0f / c.flowScale;
+        Constants k{}; const bool hdr = c.frameFormat == VK_FORMAT_R16G16B16A16_SFLOAT;
+        k.advancedColorKind = hdr ? 2u : 0u; k.hdr = hdr ? 1u : 0u;
+        k.inverseFlowScale = 1.0f / c.flowScale;
         k.timestamp = block == 0 ? 0.0f : static_cast<float>(gen + 1u) / static_cast<float>(count + 1u);
         std::memcpy(c.constantsMap + static_cast<size_t>(block) * c.constantStride, &k, sizeof(k));
     }

@@ -20,6 +20,7 @@ namespace LSFG_4_0 {
     constexpr uint32_t kFirstShader = 401;
     constexpr uint32_t kLastShader = 432;
     constexpr size_t kShaderCount = kLastShader - kFirstShader + 1;
+    static_assert(kShaderCount == 32, "LSFG 4.0 requires the complete 401..432 shader set");
 
     /// What a shader binds, in binding order: constant buffer, samplers, inputs, outputs.
     struct ShaderLayout {

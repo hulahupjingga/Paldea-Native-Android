@@ -2633,7 +2633,22 @@ static void hp_learn(vtex *shown) {
     hp_pass_end();
     vtex *F = shown; int s = -1;
     for (int i = 0; i < g_hp_n; i++) if (g_hp[i].c0 == shown) s = i;
-    if (s >= 0 && g_hp[s].nr == 1) F = g_hp[s].r[0];
+    if (s >= 0 && shown && g_hp[s].nr) {
+        // A final composite can read more than one render target from this frame (for example,
+        // a scene colour plus a post-process input). The old exactly-one rule discarded the
+        // scene/HUD split in that case. Prefer the largest current-frame, copyable colour source
+        // with the shown image's aspect ratio; never mistake depth, MSAA or a 3D slice for it.
+        uint64_t best = 0; vtex *candidate = NULL;
+        for (int i = 0; i < g_hp[s].nr; i++) {
+            vtex *q = g_hp[s].r[i];
+            if (!q || q->is3d || q->samples != 1 || !(q->aspect & VK_IMAGE_ASPECT_COLOR_BIT) ||
+                !(q->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || !q->w || !q->h) continue;
+            if (fabs((double)q->w * shown->h - (double)q->h * shown->w) > 0.02 * (double)q->w * shown->h) continue;
+            uint64_t area = (uint64_t)q->w * q->h;
+            if (area > best) { best = area; candidate = q; }
+        }
+        if (candidate) F = candidate;
+    }
     int j = 0, last_scene = 0, k = 0, ik = -1;
     // (j counts every pass into F, drawing or not, as hp_pass_begin counts them when it takes the copy: Legends: Arceus begins F with no draws between its
     //   passes, 61 / 65 / 67 of 62..70; counting only the drawing ones took the copy before the scene's own pass, the picture split, 2026-11-20)

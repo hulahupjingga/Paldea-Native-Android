@@ -34,7 +34,7 @@ $(GAME_H): $(wildcard ../games/*/game.tsv) ../games/game.py   # (every profile: 
 # Rebuild the LSFG HUD/reprojection compute variants from GLSL when its source changes.
 LSHUD = $(GFXD)/nvn/overlay/ls_hud_spv.h
 $(LSHUD): $(GFXD)/nvn/overlay/ls_hud.comp $(GFXD)/nvn/overlay/build_comp_spv.sh
-	GLSLC=$(NDK)/toolchains/llvm/prebuilt/$(NDK_HOST)/bin/glslc PYTHON=python3 bash $(GFXD)/nvn/overlay/build_comp_spv.sh
+	GLSLC=$(NDK)/shader-tools/$(NDK_HOST)/glslc PYTHON=python3 bash $(GFXD)/nvn/overlay/build_comp_spv.sh
 $(OUT)/obj/gfx/nvn/nvn_vk.o: $(LSHUD)
 $(OUT)/obj/%.o: ../%.c $(GAME_H) $(wildcard compat/*.h compat/*/*.h)
 	@mkdir -p $(dir $@); $(CC) $(CFLAGS) -c $< -o $@

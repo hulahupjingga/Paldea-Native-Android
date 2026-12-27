@@ -215,7 +215,7 @@ static int ls_img_make(lsfg *g, ls_img *i, VkFormat fmt, uint32_t w, uint32_t h,
         .extent = { w, h, 1 }, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
         .usage = usage };
     if (vkCreateImage(g->dev, &ci, NULL, &i->img)) { i->img = VK_NULL_HANDLE; return 0; }
-    if (!fg_mem_get(g->dev, g->pd, i->img, &i->mem)) return 0;
+    if (!fg_mem_get(g->dev, g->pd, i->img, &i->mem)) { if (i->mem.b) fg_mem_put(g->dev, i->mem); memset(&i->mem, 0, sizeof i->mem); return 0; }
     i->has = 1;
     VkImageViewCreateInfo vci = { .sType = VK_STRUCTURE_TYPE_IMAGE_VIEW_CREATE_INFO, .image = i->img, .viewType = VK_IMAGE_VIEW_TYPE_2D, .format = fmt, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
     if (vkCreateImageView(g->dev, &vci, NULL, &i->view)) { i->view = VK_NULL_HANDLE; return 0; }

@@ -8,7 +8,7 @@
 //   ls_load:     reads <dir>/<id>.spv for the 25 shaders and checks each one's bindings against what the chain will give it (refuses anything else)
 //   ls_setup:    pipelines once, then the images and descriptor sets for a frame size
 //   ls_ingest:   the frame copy c[p] → its 7 flow levels (255), features per level (290..293, three frames of history), the scene's change over time (298..302)
-//   ls_hud:      (ours) HUD-free: the caller fed c[p] the scene alone and hud the frame as shown; picture gen with that HUD put back → o (overlay/ls_hud.comp)
+//   ls_hud:      (ours) reconstructs the LSFG picture with the HUD restored, a game-camera/depth reprojection confidence pass, and an optional foreground mask (overlay/ls_hud.comp)
 //   ls_generate: motion from the coarsest level to the finest (280, 282..285), detail on the four finest (280, 286..289, 281, 294..297), then the picture m[gen] (256);
 //                count pictures between each two frames (1..3: 2x, 3x, 4x), gen 0..count-1 of them, each at its own time between the two
 // Like nvn_fgen.h: it owns its images and pipelines, every image stays in the GENERAL layout, a memory barrier comes before each pass, and the caller serializes the

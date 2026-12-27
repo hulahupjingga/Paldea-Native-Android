@@ -180,7 +180,7 @@ static void ls_img_drop(lsfg *g, ls_img *i) {
     if (i->pview && i->pview != i->view) vkDestroyImageView(g->dev, i->pview, NULL);
     if (i->view) vkDestroyImageView(g->dev, i->view, NULL);
     if (i->img) vkDestroyImage(g->dev, i->img, NULL);
-    if (i->mem.mem) fg_mem_put(g->dev, i->mem);
+    if (i->has) fg_mem_put(g->dev, i->mem);
     memset(i, 0, sizeof *i);
 }
 static void ls_images_free(lsfg *g) {

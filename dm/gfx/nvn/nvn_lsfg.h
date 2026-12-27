@@ -476,9 +476,7 @@ static void ls_begin(lsfg *g, VkCommandBuffer cb) {
     for (int k = 0; k < g->nall; k++) {
         // Inputs are copied before their first shader read; all scratch/output images are fully
         // written by their first producing dispatch. Only the 1x1 sentinel is read before a write.
-        const int transfer = !!(g->all[k]->img == g->zero.img || g->all[k]->img == g->c[0].img ||
-                               g->all[k]->img == g->c[1].img || g->all[k]->img == g->hud.img ||
-                               g->all[k]->img == g->sfull.img);
+        const int transfer = !!(ls_img_usage(g, g->all[k]) & VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         b[k] = (VkImageMemoryBarrier){ .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
             .dstAccessMask = transfer ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_SHADER_WRITE_BIT,
             .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,

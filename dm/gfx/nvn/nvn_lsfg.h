@@ -189,9 +189,12 @@ static int ls_img_make(lsfg *g, ls_img *i, VkFormat fmt, uint32_t w, uint32_t h,
     if (g->nall >= LS_NIMG) return 0;
     w = w ? w : 1; h = h ? h : 1; g->all[g->nall++] = i;
     // (pfmt not fmt: the image is the frame's sRGB format, so a blit or copy of it converts right; the shaders write it through a UNORM view)
-    // Runtime consumers sample the generated pictures; only the PC validation test copies m[] to a buffer.
-    // Keep TRANSFER_SRC limited to those outputs instead of advertising it on every intermediate image.
-    VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    // Only frame inputs, the HUD inputs, and the black sentinel are transfer destinations.
+    // The work graph writes every other intermediate through storage images; generated pictures
+    // are copied only by the PC validation test, never by the runtime presentation path.
+    VkImageUsageFlags usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (i == &g->zero || i == &g->c[0] || i == &g->c[1] || i == &g->hud || i == &g->sfull)
+        usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (i == &g->m[0] || i == &g->m[1] || i == &g->m[2]) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     VkImageCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .flags = pfmt != fmt ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT : 0,
         .imageType = VK_IMAGE_TYPE_2D, .format = pfmt,
@@ -464,12 +467,26 @@ static int ls_setup(lsfg *g, VkDevice dev, VkPhysicalDevice pd, VkFormat fmt, ui
 static void ls_begin(lsfg *g, VkCommandBuffer cb) {
     if (!g->fresh) return;
     g->fresh = 0; g->n = 0;
-    const VkImageSubresourceRange rg = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 }; const VkClearColorValue zero = { { 0, 0, 0, 0 } };
+    const VkImageSubresourceRange rg = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
+    const VkClearColorValue zero = { { 0, 0, 0, 0 } };
+    VkImageMemoryBarrier b[LS_NIMG];
     for (int k = 0; k < g->nall; k++) {
-        VkImageMemoryBarrier b = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
-            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = g->all[k]->img, .subresourceRange = rg };
-        vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &b);
-        vkCmdClearColorImage(cb, g->all[k]->img, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &rg); }
+        // Inputs are copied before their first shader read; all scratch/output images are fully
+        // written by their first producing dispatch. Only the 1x1 sentinel is read before a write.
+        const int transfer = !!(g->all[k]->img == g->zero.img || g->all[k]->img == g->c[0].img ||
+                               g->all[k]->img == g->c[1].img || g->all[k]->img == g->hud.img ||
+                               g->all[k]->img == g->sfull.img);
+        b[k] = (VkImageMemoryBarrier){ .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .dstAccessMask = transfer ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_SHADER_WRITE_BIT,
+            .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+            .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
+            .image = g->all[k]->img, .subresourceRange = rg };
+    }
+    if (g->nall) vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+        VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
+        0, 0, NULL, 0, NULL, (uint32_t)g->nall, b);
+    // This is the only image whose initial contents are intentionally consumed before a producer runs.
+    vkCmdClearColorImage(cb, g->zero.img, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &rg);
 }
 // What the passes before wrote (and the caller's copy into c[p]) is visible to the next pass
 static void ls_bar(VkCommandBuffer cb) {

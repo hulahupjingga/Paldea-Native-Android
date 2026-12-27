@@ -176,13 +176,15 @@ static const char *ls_device_lacks(VkPhysicalDevice pd, int precise) {
 }
 
 // ---- images ----
+static void ls_img_drop(lsfg *g, ls_img *i) {
+    if (i->pview && i->pview != i->view) vkDestroyImageView(g->dev, i->pview, NULL);
+    if (i->view) vkDestroyImageView(g->dev, i->view, NULL);
+    if (i->img) vkDestroyImage(g->dev, i->img, NULL);
+    if (i->mem.mem) fg_mem_put(g->dev, i->mem);
+    memset(i, 0, sizeof *i);
+}
 static void ls_images_free(lsfg *g) {
-    for (int k = 0; k < g->nall; k++) { ls_img *i = g->all[k];
-        if (i->pview && i->pview != i->view) vkDestroyImageView(g->dev, i->pview, NULL);
-        if (i->view) vkDestroyImageView(g->dev, i->view, NULL);
-        if (i->img) vkDestroyImage(g->dev, i->img, NULL);
-        if (i->has) fg_mem_put(g->dev, i->mem);
-        memset(i, 0, sizeof *i); }
+    for (int k = 0; k < g->nall; k++) ls_img_drop(g, g->all[k]);
     g->nall = 0; g->w = g->h = 0; g->ow = g->oh = 0; g->initialized = 0;
 }
 // The three alignment outputs per mip are temporal history: the first ingest can sample slots
@@ -433,7 +435,18 @@ static int ls_setup_work(lsfg *g, VkDevice dev, VkPhysicalDevice pd, VkFormat fm
         for (int k = 0; k < 2; k++) MK(&g->de[i].t2[k], C8, e->w, e->h);
         MK(&g->de[i].out1, F16, e->w, e->h); MK(&g->de[i].out2, F16, e->w, e->h); }
     g->hpipe = g->hbase ? ls_hud_pipe(g, u) : VK_NULL_HANDLE;   // (none: HUD-free off at this format, the rest as before)
-    if (ok && g->hpipe) ok = ls_img_make(g, &g->hud, u, ow, oh, fmt) && ls_img_make(g, &g->o, u, ow, oh, fmt) && (ow == w && oh == h ? 1 : (ls_img_make(g, &g->sfull, u, ow, oh, fmt) && ls_img_make(g, &g->sprev, u, ow, oh, fmt)));
+    if (ok && g->hpipe) {
+        ok = ls_img_make(g, &g->hud, u, ow, oh, fmt) && ls_img_make(g, &g->o, u, ow, oh, fmt);
+        if (ok && (ow != w || oh != h)) {
+            ok = ls_img_make(g, &g->sfull, u, ow, oh, fmt);
+            if (ok) { int before = g->nall;
+                if (!ls_img_make(g, &g->sprev, u, ow, oh, fmt)) {
+                    // Optional full-resolution history: if memory is tight, retain LSFG and use its
+                    // reduced-resolution previous frame for the camera confidence comparison.
+                    if (g->nall > before && g->all[g->nall - 1] == &g->sprev) { ls_img_drop(g, &g->sprev); g->all[--g->nall] = NULL; }
+                } }
+        }
+    }
 #undef MK
     if (!ok) { ls_images_free(g); return ls_fail(g, "no memory for its images"); }
     for (int b = 0; b < LS_BLOCKS; b++) {   // block b > 0: generation slot b - 1 (count 1: slot 0; count 2: slots 1, 2; count 3: slots 3..5)

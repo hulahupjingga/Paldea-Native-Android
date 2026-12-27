@@ -8692,7 +8692,12 @@ static void present_window_locked(vtex *x, const int crop[4]) {
                     ls->zsx = g_hp_zshx > 0.1f ? g_hp_zshx : s; ls->zsy = g_hp_zshy > 0.1f ? g_hp_zshy : s; }
                 // HUD-free is off when the game's scene copy is not the shown frame's size (a 1920x1080 target cropped to 1280x720: hf_can). The same pass then runs for the head alone:
                 //   the frame as shown is copied into hud as well as into c[p], so scene and hud are the same and it puts no HUD back; only the head guard changes the picture
-                ha = !hf && gen && ls_hud_ok(ls) && ls->w == ls->ow && ls->h == ls->oh && ls->zon && ls->zfresh && !ls->hdis;
+                // The guard runs at output resolution even when LSFG's flow chain is downscaled.
+                // In this path the "scene" is the shown frame itself (there is no HUD-free source), so
+                // populate sfull too; ls_hud then uses it only for the head/depth correction.
+                ha = !hf && gen && ls_hud_ok(ls) && ls->zon && ls->zfresh && !ls->hdis;
+                if (!hf && ls->sfull.img) { VkImageCopy sc = ic; sc.dstOffset = (VkOffset3D){ 0, 0, 0 };
+                    vkCmdCopyImage(cb, x->img, VK_IMAGE_LAYOUT_GENERAL, ls->sfull.img, VK_IMAGE_LAYOUT_GENERAL, 1, &sc); }
                 if (ha) { vkCmdCopyImage(cb, x->img, VK_IMAGE_LAYOUT_GENERAL, ls->hud.img, VK_IMAGE_LAYOUT_GENERAL, 1, &ic);
                     static int said_ha; if (!said_ha++) VLOG("Lossless Scaling head guard: its own pass (HUD-free is off here: the scene copy is %ux%u, the frame %dx%d)", (unsigned)g_hp_sw, (unsigned)g_hp_sh, cw, ch); } }
             ls_ingest(ls, cb, p);

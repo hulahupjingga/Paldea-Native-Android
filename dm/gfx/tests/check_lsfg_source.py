@@ -94,8 +94,8 @@ def main():
             "reduced-flow ingest path is missing")
 
     # Shader source -> generated header is a mandatory build dependency.
-    require("ls_hud.comp" in generator and "ls_hud_rgba8" in generator and "ls_hud_rgb10_a2" in generator
-            and "ls_hud_rgba16f" in generator, "SPIR-V generator omits one or more LSFG output variants")
+    require("ls_hud.comp" in generator and "for f in rgba8 rgb10_a2 rgba16f" in generator
+            and "--target-env=vulkan1.0" in generator, "SPIR-V generator omits an LSFG output variant or Vulkan target")
     require("$(LSHUD): force_lshud" in make and "$(OUT)/obj/gfx/nvn/nvn_vk.o: $(LSHUD)" in make,
             "Android Vulkan object is not wired to regenerated LSFG shader headers")
     require("ls_hud_comp_spv" in header and "ls_hud_rgba8_comp_spv" in header

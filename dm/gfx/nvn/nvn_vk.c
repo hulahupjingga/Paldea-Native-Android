@@ -8565,6 +8565,7 @@ static void present_window_locked(vtex *x, const int crop[4]) {
             VLOG("frame generation switched on again in the menu: tried again from its full setting, made lighter again step by step if it costs too much"); }
         if (fgm && FGE.up) FGE.mult_cap = 4;
         FGE.flow_cut = 0; FGE.ok_win = 0; FGE.since_up = 99; FGE.up_wait = 20; FGE.base_fps = 0; FGE.aw_t = 0; FGE.aw_skip = 0; memset(&FGE.plan, 0, sizeof FGE.plan);
+        FGE.ls.n = 0; FGE.ls.fresh = 1;   // never reuse temporal alignment from the other framegen mode
         FGE.mode_seen = fgm; FGE.held = fg_always() ? 0 : 1; FGE.rate_n = 0; FGE.rate_ivl = 0; FGE.rate_last = 0; }
     if (fgm && !fg_always()) {   // Frame generation runs while the game holds its own frame rate: DM_FRAMEGEN_MIN_FPS (default the target less 2: 28 at 30, 58 at 60) or more, paused
         //   under it, back from 2 over it. Under its target the in-between pictures cost the game frames it could not spare (#189, Adreno 613: the game at 14-22 fps,
@@ -8594,12 +8595,12 @@ static void present_window_locked(vtex *x, const int crop[4]) {
     float wsc = fgm == 3 && hf_can && FGE.ls.hbase ? fg_work_scale(t_arr) : FGE.ls.w && FGE.ls.w < FGE.ls.ow && fgm == 3 ? FGE.ws : 1.0f;
     int fg = fgm && !FGE.off && !FGE.held && (fg_always() || FGE.base_fps > 0) && fg_ready(x, cx, cy, cw, ch, wsc), gen = 0;   // (the first 3 s: the game's own rate measured, fg_adapt)
     fgm = framegen_mode() && fgm ? framegen_mode() : fgm;   // (fg_ready may have fallen back from Lossless Scaling to ours)
-    if (!fg) { FGE.have_prev = 0; FGE.ls.n = 0; }   // (the copy of the frame before goes stale the moment a frame is not copied; Lossless Scaling's history starts again)
+    if (!fg) { FGE.have_prev = 0; FGE.ls.n = 0; FGE.ls.fresh = 1; }   // a skipped frame invalidates both the frame pair and LSFG's temporal alignment history
     // HUD-free: the frames it works from are the scene copies, the HUD put back from the frame as shown (nvn_fgen.h hud, nvn_lsfg.h ls_hud). A switch between the two
     //   kinds: the frames before are of the other kind, no picture from them (decided before the swapchain images are asked for)
     int hf = fg && hf_can && (fgm != 3 || ls_hud_ok(&FGE.ls));
     if (hf) FGE.hf_ever = 1;
-    if (fg && hf != FGE.hf_last) { FGE.have_prev = 0; FGE.ls.n = 0; }
+    if (fg && hf != FGE.hf_last) { FGE.have_prev = 0; FGE.ls.n = 0; FGE.ls.fresh = 1; }
     FGE.hf_last = hf;
     int ng_plan = 0;
     if (fg) { FGE.g.debug = fgm == 2;

@@ -291,9 +291,9 @@ static VkPipeline ls_hud_pipe(lsfg *g, VkFormat u) {
 }
 // The HUD pass's layouts and sets (ls_base, once): 0 leaves HUD-free off, the rest runs as before
 static int ls_hud_base(lsfg *g) {
-    VkDevice dev = g->dev; VkDescriptorSetLayoutBinding b[5];   // 0 gen, 1 scene, 2 hud (samplers), 3 o (storage), 4 scene depth (sampler; the black texel when none)
-    for (uint32_t i = 0; i < 5; i++) b[i] = (VkDescriptorSetLayoutBinding){ i, i == 3 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL };
-    VkDescriptorSetLayoutCreateInfo dli = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 5, .pBindings = b };
+    VkDevice dev = g->dev; VkDescriptorSetLayoutBinding b[6];   // 0 gen, 1 scene, 2 hud, 3 output, 4 depth, 5 previous scene
+    for (uint32_t i = 0; i < 6; i++) b[i] = (VkDescriptorSetLayoutBinding){ i, i == 3 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL };
+    VkDescriptorSetLayoutCreateInfo dli = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 6, .pBindings = b };
     if (vkCreateDescriptorSetLayout(dev, &dli, NULL, &g->hdsl)) return 0;
     VkPushConstantRange hpr = { VK_SHADER_STAGE_COMPUTE_BIT, 0, 112 };   // head guard: lim, flags, zone x0 x1 y0 y1, depth share x y
     VkPipelineLayoutCreateInfo pli = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &g->hdsl, .pushConstantRangeCount = 1, .pPushConstantRanges = &hpr };

@@ -2645,6 +2645,9 @@ static void hp_learn(vtex *shown) {
                 !(q->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || q->fmt != shown->fmt ||
                 q->w != shown->w || q->h != shown->h) continue;
             int written = (int)q->hp_pass;
+            // hp_pass_begin captures only a pass's first colour target, so secondary MRT slots
+            // cannot be selected as the scene source even when the final composite samples them.
+            if (written < 0 || written >= g_hp_n || g_hp[written].c0 != q) continue;
             // Prefer the most recently rendered compatible source; keep read order for same-pass ties.
             if (written >= best_pass) { best_pass = written; candidate = q; }
         }

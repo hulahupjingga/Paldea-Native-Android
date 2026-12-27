@@ -2545,12 +2545,11 @@ static int xf_on(void) { static int v = -1; if (v < 0) { const char *e = getenv(
 int dm_ab(const char *key) __attribute__((weak));
 static int r3_ab(void) { return dm_ab ? dm_ab("r3") : -1; }
 static int merge_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_VK_PASS_MERGE"); v = !(e && !strcmp(e, "0")); } return v && barrier_relaxed() && r3_ab() != 0; }
-// ================= HUD-free frame generation: the scene / HUD split learnt each frame (fg_rec.h's rule, kept small) =================
-// The final image is what the pass drawing the shown image reads when it copies one image rendered this frame (Sword / Shield: img2, copied into the shown one); of
-// the passes drawing into it, one reading anything rendered this frame is the scene or post-processing, one reading only textures not rendered this frame is the HUD.
-// Learnt at each present for the next frame: which of the passes drawing into the final image is the first HUD pass. Then, as that pass begins, the final image is
-// copied (the scene, HUD-less) and frame generation is fed that copy, with the frame as shown for fg_gen.frag to put the HUD back on top (nvn_fgen.h hud).
-// Our own frame generation only (DM_FRAMEGEN=on); DM_FRAMEGEN_HUDFREE=0 leaves it out. Everything here runs on the thread that builds the GPU's work
+// ================= HUD-free frame generation: native scene capture and UI split from the renderer =================
+// At present, inspect the final pass's current-frame render-target reads and choose a presentation-compatible source. If that source also receives HUD
+//   draws, capture it before the first overlay pass; if the UI is composited in a separate final pass, capture the source before that composite.
+// The full shown frame is retained separately: LSFG estimates motion from the scene, then its HUD pass restores the UI from the original frame.
+// Our own frame generation and Lossless Scaling (DM_FRAMEGEN_HUDFREE=0 leaves capture out). Everything here runs on the thread that builds the GPU's work
 static int framegen_mode(void);
 enum { HP_N = 512, HP_READS = 8 };
 // (z: the pass's depth target; zclr / zcd: it clears it, to what: the far plane, which tells which way round the game keeps depth)

@@ -63,7 +63,7 @@ void main() {
 	// Camera-guided temporal confidence. Compare both endpoints at the same reprojected
 	// world point. Static surfaces use the camera-aligned pair; independently animated
 	// surfaces reject that prior and bias toward the newest real scene.
-	if ((pc.cflags & 1u) != 0u && (pc.flags & 1u) != 0u && hw < 0.5) {
+	if ((pc.cflags & 1u) != 0u && (pc.flags & 1u) != 0u && hw < 0.5 && max3(abs(m.rgb - b0)) > 0.008) {
 		zsz = textureSize(zd, 0); zmx = max(ivec2(vec2(zsz) * vec2(pc.zsx, pc.zsy)) - 1, ivec2(0));
 		ivec2 zc = clamp(ivec2(uv * vec2(zmx + 1)), ivec2(0), zmx);
 		float raw = texelFetch(zd, zc, 0).r;

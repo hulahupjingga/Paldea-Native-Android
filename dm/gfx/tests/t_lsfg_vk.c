@@ -118,6 +118,14 @@ int main(int argc, char **argv) {
     float flow = argc > 3 ? (float)atof(argv[3]) : 1.0f;
     if (!ls_setup(&G, dev, pd, VK_FORMAT_R8G8B8A8_UNORM, W, H, flow)) { printf("FAIL: cannot set up on %s: %s\n", pp.deviceName, G.why ? G.why : "?"); return 1; }
     printf("LSFG chain on %s: %dx%d frames, flow at %.0f%% (%ux%u), %d images\n", pp.deviceName, W, H, flow * 100, G.fw, G.fh, G.nall);
+    CHECK((ls_img_usage(&G, &G.zero) & VK_IMAGE_USAGE_TRANSFER_DST_BIT) &&
+          !(ls_img_usage(&G, &G.zero) & VK_IMAGE_USAGE_TRANSFER_SRC_BIT), "the black sentinel is initialized as a transfer destination only");
+    CHECK((ls_img_usage(&G, &G.c[0]) & VK_IMAGE_USAGE_TRANSFER_DST_BIT) &&
+          !(ls_img_usage(&G, &G.c[0]) & VK_IMAGE_USAGE_TRANSFER_SRC_BIT), "frame inputs are transfer destinations only");
+    CHECK((ls_img_usage(&G, &G.m[0]) & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) &&
+          !(ls_img_usage(&G, &G.m[0]) & VK_IMAGE_USAGE_TRANSFER_DST_BIT), "generated pictures are transfer sources only");
+    CHECK(!(ls_img_usage(&G, &G.mip[0]) & (VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT)),
+          "scratch flow images use storage/sampling without transfer usage");
     static const float pans[][2] = { { 0, 0 }, { 4, 0 }, { 12, -8 }, { -30, 14 }, { 64, 24 } };
     for (int count = 1; count <= LS_MAXGEN; count += 2)   // 2x (one picture at 0.5), 4x (three at 0.25, 0.5, 0.75)
     for (unsigned c = 0; c < sizeof pans / sizeof *pans; c++) {

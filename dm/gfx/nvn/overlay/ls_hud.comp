@@ -21,7 +21,7 @@ layout(set = 0, binding = 5) uniform sampler2D prev;      // the scene's depth (
 layout(push_constant) uniform PC {
     float lim; uint flags; float x0, x1, y0, y1; float zsx, zsy;
     float t; uint cflags; vec2 pad; mat4 prevFromCur;
-} pc;   // flags: 1 depth valid, 2 nearer = bigger depth, 4 debug tint; zsx, zsy: the share of the depth image the 3D render fills (top left)
+} pc;   // flags: 1 depth valid, 2 nearer = bigger depth, 4 debug tint, 8 head mask; cflags: 1 camera, 2 depth 0..1
 float max3(vec3 v) { return max(v.x, max(v.y, v.z)); }
 ivec2 zsz, zmx;   // the depth image's size; its last texel the 3D render fills
 // nearness, bigger = closer (about near / distance for both depth directions)
@@ -91,7 +91,7 @@ void main() {
 			float err = min(e0, e1);
 			float stable = 1.0 - smoothstep(0.035, 0.12, err);
 			col = mix(col, 0.5 * (ca + pa), stable * 0.85);
-			col = mix(col, ca, (1.0 - stable) * 0.72);
+			col = mix(col, b0, (1.0 - stable) * 0.88);
 		}
 	}
 	if ((pc.flags & 1u) != 0u && (pc.flags & 8u) != 0u && hw < 0.5 && uv.x > pc.x0 && uv.x < pc.x1 && uv.y > pc.y0 && uv.y < pc.y1) {

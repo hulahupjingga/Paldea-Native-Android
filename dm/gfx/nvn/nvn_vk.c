@@ -1904,6 +1904,7 @@ static void barrier_host(VkCommandBuffer cb) {
 //   current frame's clip space to the frame before's, prev x inverse(cur), in double. DM_FG_CAMERA=0: off
 int dm_cam_viewproj(float vp[16]) __attribute__((weak));
 static int fg_cam_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_FG_CAMERA"); v = !(e && !strcmp(e, "0")); } return v; }
+static int ls_cam_on(void) { static int v = -1; if (v < 0) { const char *e = getenv("DM_LS_CAMERA"); v = !(e && !strcmp(e, "0")); } return v; }
 static int fg_cam_m(const float *prev, const float *cur, float *out) {
     double a[16], inv[16]; for (int i = 0; i < 16; i++) a[i] = cur[i];
     inv[0] = a[5]*a[10]*a[15] - a[5]*a[11]*a[14] - a[9]*a[6]*a[15] + a[9]*a[7]*a[14] + a[13]*a[6]*a[11] - a[13]*a[7]*a[10];
@@ -8698,7 +8699,7 @@ static void present_window_locked(vtex *x, const int crop[4]) {
             {   // Feed the same game-camera motion prior used by the native flow path into LSFG's final temporal reconstruction.
                 // The matrix is prevViewProjection * inverse(currentViewProjection), paired with this frame's scene depth.
                 static float vp[2][16]; static int vok[2], said;
-                vok[p] = fg_cam_on() && dm_cam_viewproj && dm_cam_viewproj(vp[p]);
+                vok[p] = ls_cam_on() && dm_cam_viewproj && dm_cam_viewproj(vp[p]);
                 float m[16]; int camok = gen && vok[p] && vok[p ^ 1] && fg_cam_m(vp[p ^ 1], vp[p], m);
                 ls->cam_on = hf && camok && ls->zon && ls->zfresh;
                 ls->cam_depth01 = atomic_load(&g_depth_zero);

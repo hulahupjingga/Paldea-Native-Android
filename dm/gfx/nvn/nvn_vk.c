@@ -8691,12 +8691,26 @@ static void present_window_locked(vtex *x, const int crop[4]) {
                 if (ha) { vkCmdCopyImage(cb, x->img, VK_IMAGE_LAYOUT_GENERAL, ls->hud.img, VK_IMAGE_LAYOUT_GENERAL, 1, &ic);
                     static int said_ha; if (!said_ha++) VLOG("Lossless Scaling head guard: its own pass (HUD-free is off here: the scene copy is %ux%u, the frame %dx%d)", (unsigned)g_hp_sw, (unsigned)g_hp_sh, cw, ch); } }
             ls_ingest(ls, cb, p);
+            {   // Feed the same game-camera motion prior used by the native flow path into LSFG's final temporal reconstruction.
+                // The matrix is prevViewProjection * inverse(currentViewProjection), paired with this frame's scene depth.
+                static float vp[2][16]; static int vok[2], said;
+                vok[p] = fg_cam_on() && dm_cam_viewproj && dm_cam_viewproj(vp[p]);
+                float m[16]; int camok = gen && vok[p] && vok[p ^ 1] && fg_cam_m(vp[p ^ 1], vp[p], m);
+                ls->cam_on = hf && camok && ls->zon && ls->zfresh;
+                ls->cam_depth01 = atomic_load(&g_depth_zero);
+                if (camok) memcpy(ls->cam_prev_from_cur, m, sizeof m);
+                if (ls->cam_on && !said) { said = 1; VLOG("Lossless Scaling: game-camera reprojection guidance on (native camera + per-frame depth)"); }
+                static unsigned n, nr, nz; n++; nr += vok[p] != 0; nz += ls->zon && ls->zfresh;
+                if (n == 300 && !said) VLOG("Lossless Scaling: camera guidance unavailable: camera %u/%u frames%s, depth %u/%u",
+                    nr, n, !dm_cam_viewproj ? " (no game camera reader)" : "", nz, n);
+                if (n >= 300) n = nr = nz = 0;
+            }
             if (FGE.have_prev) fgc_stat(&FGE.cut, cb, (int)sl, ls->c[p ^ 1].view, ls->c[p].view);   // (the two frames the pictures go between; read back for stills)
             if (gen) { for (int k = 0; k < npic; k++) ls_generate(ls, cb, npic, k);
                 for (int k = 0; k < npic; k++) fgc_select(&FGE.cut, cb, (int)sl, k, ls->c[p].view, ls->m[k].view, ls->w, ls->h);   // (a cut: the newer frame instead)
                 if (FGE.qp) { vkCmdWriteTimestamp(cb, VK_PIPELINE_STAGE_BOTTOM_OF_PIPE_BIT, FGE.qp, sl * 2 + 1); FGE.q_live[sl] = 1; FGE.q_pics[sl] = npic; }
                 for (int k = 0; k < npic; k++) { ls_img *e = &ls->m[k];
-                    if (hf || ha) { ls_hud(ls, cb, k); e = &ls->o; }   // (its HUD back on top, or the head guard alone; o is drawn here before the next picture's pass writes it)
+                    if (hf || ha) { ls_hud(ls, cb, k, npic); e = &ls->o; }   // (its HUD back on top, or the head guard alone; o is drawn here before the next picture's pass writes it)
                     uint32_t ew = e == &ls->o ? ls->ow : ls->w, eh = e == &ls->o ? ls->oh : ls->h;   // (the work size: m is smaller than the frame, o is the frame's)
                     pres_src mid = { NULL, e->img, e->pview, ew, eh, 0, 0, (int32_t)ew, (int32_t)eh }; present_compose(cb, imgs[k], &mid, flip); } }
         } else {

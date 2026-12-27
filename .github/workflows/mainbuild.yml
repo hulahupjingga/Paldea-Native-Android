@@ -16,7 +16,7 @@ on:
 env:
   WORK: /home/runner/psa-build
   KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
-  GAME: ${{ inputs.game }}
+  GAME: ${{ inputs.game || '01001F5010DFA000' }}
 
 jobs:
   build:

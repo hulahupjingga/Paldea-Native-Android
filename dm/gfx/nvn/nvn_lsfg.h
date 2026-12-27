@@ -474,7 +474,7 @@ static int ls_setup_work(lsfg *g, VkDevice dev, VkPhysicalDevice pd, VkFormat fm
     return 1;
 }
 static int ls_setup(lsfg *g, VkDevice dev, VkPhysicalDevice pd, VkFormat fmt, uint32_t w, uint32_t h, float flow) { return ls_setup_work(g, dev, pd, fmt, w, h, flow, w, h); }
-// First use of new images: UNDEFINED → GENERAL and cleared (the history starts black), once
+// Initialize new images, or re-zero temporal history after a frame-source discontinuity.
 static void ls_begin(lsfg *g, VkCommandBuffer cb) {
     if (!g->fresh) return;
     g->fresh = 0; g->n = 0;

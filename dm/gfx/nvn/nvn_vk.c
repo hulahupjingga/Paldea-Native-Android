@@ -2642,8 +2642,8 @@ static void hp_learn(vtex *shown) {
         for (int i = 0; i < g_hp[s].nr; i++) {
             vtex *q = g_hp[s].r[i];
             if (!q || q->is3d || q->samples != 1 || !(q->aspect & VK_IMAGE_ASPECT_COLOR_BIT) ||
-                !(q->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || !q->w || !q->h) continue;
-            if (fabs((double)q->w * shown->h - (double)q->h * shown->w) > 0.02 * (double)q->w * shown->h) continue;
+                !(q->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || q->fmt != shown->fmt ||
+                q->w != shown->w || q->h != shown->h) continue;
             uint64_t area = (uint64_t)q->w * q->h;
             if (area > best) { best = area; candidate = q; }
         }

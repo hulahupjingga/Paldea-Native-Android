@@ -9,11 +9,14 @@ on:
         description: "Include custom Vulkan drivers (libadrenotools)"
         type: boolean
         default: true
+  push:
+    branches:
+      - LSFG3OPTIMIZED
 
 env:
   WORK: /home/runner/psa-build
   KS: ${{ secrets.DEBUG_KEYSTORE_B64 }}
-  GAME: ${{ inputs.game }}
+  GAME: ${{ inputs.game || '0100A3D008C5C000' }}
 
 jobs:
   build:

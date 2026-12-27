@@ -62,7 +62,7 @@ typedef struct {
     VkDescriptorSet ds_mip[2], ds_gen[2][LS_MAXGEN];
     // HUD-free (ls_hud, our own pass): hud the frame as shown, o the picture with its HUD back; hbase: the pipeline is there (else no HUD-free, nothing else lost)
     // work size (ls_setup_work): w x h is what the chain runs at, ow x oh the frame's own size (o, hud and sfull, the scene at the frame's size for the HUD rule)
-    ls_img hud, o, sfull; uint32_t ow, oh; VkDescriptorSetLayout hdsl; VkPipelineLayout hpl; VkPipeline hpipe, hvar[4]; VkDescriptorPool hdp; VkDescriptorSet hds[2][LS_MAXGEN]; int hbase;
+    ls_img hud, o, sfull, sprev; uint32_t ow, oh; VkDescriptorSetLayout hdsl; VkPipelineLayout hpl; VkPipeline hpipe, hvar[4]; VkDescriptorPool hdp; VkDescriptorSet hds[2][LS_MAXGEN]; int hbase;
     // head guard (ls_hud: the character's head / hair ghost fix): zv the scene depth's view (the caller's copy image), zon it is bound, zrev nearer = bigger depth, zfresh this frame's copy is valid,
     //   zgen the caller's copy generation, h*: tuning read once from DM_LS_HEAD* (ls_head_push)
     VkImageView zv; int zon, zrev, zfresh, zgen, hinit, hdis, hdbg; float hlim, hzone[4], zsx, zsy, hzs[2]; int hzsset;
@@ -197,7 +197,7 @@ static int ls_img_init_clear(const lsfg *g, const ls_img *i) {
 // generated pictures are copied out only by the standalone validation test.
 static VkImageUsageFlags ls_img_usage(const lsfg *g, const ls_img *i) {
     VkImageUsageFlags usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    if (ls_img_init_clear(g, i) || i == &g->c[0] || i == &g->c[1] || i == &g->hud || i == &g->sfull)
+    if (ls_img_init_clear(g, i) || i == &g->c[0] || i == &g->c[1] || i == &g->hud || i == &g->sfull || i == &g->sprev)
         usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (i == &g->m[0] || i == &g->m[1] || i == &g->m[2]) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     return usage;
@@ -360,7 +360,7 @@ static void ls_hud_write(lsfg *g) {
         VkDescriptorImageInfo ii[6] = { { g->samp[LS_S_EDGE], g->m[k].view, VK_IMAGE_LAYOUT_GENERAL }, { g->samp[LS_S_EDGE], g->sfull.img ? g->sfull.view : g->c[i].view, VK_IMAGE_LAYOUT_GENERAL },
                                         { g->samp[LS_S_EDGE], g->hud.view, VK_IMAGE_LAYOUT_GENERAL }, { VK_NULL_HANDLE, g->o.view, VK_IMAGE_LAYOUT_GENERAL },
                                         { g->samp[LS_S_EDGE], g->zv ? g->zv : g->zero.view, VK_IMAGE_LAYOUT_GENERAL },
-                                        { g->samp[LS_S_EDGE], g->c[1 - i].view, VK_IMAGE_LAYOUT_GENERAL } };   // (no depth: the black texel, never read: flags bit 0 is off)
+                                        { g->samp[LS_S_EDGE], g->sprev.img ? g->sprev.view : g->c[1 - i].view, VK_IMAGE_LAYOUT_GENERAL } };   // (no depth: the black texel, never read: flags bit 0 is off)
         VkWriteDescriptorSet w[6];
         for (uint32_t j = 0; j < 6; j++) w[j] = (VkWriteDescriptorSet){ .sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, .dstSet = g->hds[i][k], .dstBinding = j, .descriptorCount = 1,
             .descriptorType = j == 3 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii[j] };
@@ -433,7 +433,7 @@ static int ls_setup_work(lsfg *g, VkDevice dev, VkPhysicalDevice pd, VkFormat fm
         for (int k = 0; k < 2; k++) MK(&g->de[i].t2[k], C8, e->w, e->h);
         MK(&g->de[i].out1, F16, e->w, e->h); MK(&g->de[i].out2, F16, e->w, e->h); }
     g->hpipe = g->hbase ? ls_hud_pipe(g, u) : VK_NULL_HANDLE;   // (none: HUD-free off at this format, the rest as before)
-    if (ok && g->hpipe) ok = ls_img_make(g, &g->hud, u, ow, oh, fmt) && ls_img_make(g, &g->o, u, ow, oh, fmt) && (ow == w && oh == h ? 1 : ls_img_make(g, &g->sfull, u, ow, oh, fmt));
+    if (ok && g->hpipe) ok = ls_img_make(g, &g->hud, u, ow, oh, fmt) && ls_img_make(g, &g->o, u, ow, oh, fmt) && (ow == w && oh == h ? 1 : (ls_img_make(g, &g->sfull, u, ow, oh, fmt) && ls_img_make(g, &g->sprev, u, ow, oh, fmt)));
 #undef MK
     if (!ok) { ls_images_free(g); return ls_fail(g, "no memory for its images"); }
     for (int b = 0; b < LS_BLOCKS; b++) {   // block b > 0: generation slot b - 1 (count 1: slot 0; count 2: slots 1, 2; count 3: slots 3..5)

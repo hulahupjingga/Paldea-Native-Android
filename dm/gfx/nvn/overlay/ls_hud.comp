@@ -73,12 +73,9 @@ void main() {
 		vec4 q1 = pc.prevFromCur * vec4(2.0 * uv.x - 1.0, 1.0 - 2.0 * uv.y, depth, 1.0);
 		vec2 u0 = q0.w > 1e-6 ? 0.5 * (q0.xy / q0.w + 1.0) : vec2(-2.0);
 		vec2 u1 = q1.w > 1e-6 ? vec2(0.5 * (q1.x / q1.w + 1.0), 0.5 * (1.0 - q1.y / q1.w)) : vec2(-2.0);
-		// v points from the reprojected previous-frame position toward the current pixel.
-		// At t=0 sample previous at uv and current at uv-v; at t=1 sample current at uv and previous at uv+v.
-		// Keep the two endpoint samples on opposite sides of the current pixel.
 		vec2 v0 = uv - u0, v1 = uv - u1;
-		vec2 c0 = uv - (1.0 - pc.t) * v0, p0 = uv + pc.t * v0;
-		vec2 c1 = uv - (1.0 - pc.t) * v1, p1 = uv + pc.t * v1;
+		vec2 c0 = uv + (1.0 - pc.t) * v0, p0 = uv - pc.t * v0;
+		vec2 c1 = uv + (1.0 - pc.t) * v1, p1 = uv - pc.t * v1;
 		bool in0 = q0.w > 1e-6 && all(greaterThanEqual(c0, vec2(0.0))) && all(lessThanEqual(c0, vec2(1.0))) &&
 		           all(greaterThanEqual(p0, vec2(0.0))) && all(lessThanEqual(p0, vec2(1.0)));
 		bool in1 = q1.w > 1e-6 && all(greaterThanEqual(c1, vec2(0.0))) && all(lessThanEqual(c1, vec2(1.0))) &&

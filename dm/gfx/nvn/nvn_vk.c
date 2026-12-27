@@ -8667,6 +8667,10 @@ static void present_window_locked(vtex *x, const int crop[4]) {
                               { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { { 0, 0, 0 }, { (int32_t)ls->w, (int32_t)ls->h, 1 } } };
             vkCmdBlitImage(cb, hf ? g_hp_simg : x->img, VK_IMAGE_LAYOUT_GENERAL, ls->c[p].img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_LINEAR);
             if (hf) { VkImageCopy sc = ic; sc.srcOffset = (VkOffset3D){ 0, 0, 0 };
+                // Preserve the preceding full-resolution scene before replacing sfull; the camera-guided
+                // reconstruction compares both frames at the same native render resolution, even when LSFG's
+                // optical-flow chain is running at a reduced work scale.
+                if (ls->sprev.img) vkCmdCopyImage(cb, ls->sfull.img, VK_IMAGE_LAYOUT_GENERAL, ls->sprev.img, VK_IMAGE_LAYOUT_GENERAL, 1, &sc);
                 vkCmdCopyImage(cb, g_hp_simg, VK_IMAGE_LAYOUT_GENERAL, ls->sfull.img, VK_IMAGE_LAYOUT_GENERAL, 1, &sc);
                 vkCmdCopyImage(cb, x->img, VK_IMAGE_LAYOUT_GENERAL, ls->hud.img, VK_IMAGE_LAYOUT_GENERAL, 1, &ic); } }
         else if (hf) { VkImageCopy sc = ic; sc.srcOffset = (VkOffset3D){ 0, 0, 0 };

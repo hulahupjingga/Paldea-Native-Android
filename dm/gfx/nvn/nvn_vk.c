@@ -2557,8 +2557,8 @@ enum { HP_N = 512, HP_READS = 8 };
 static struct { vtex *c0, *z; uint32_t draws; uint8_t rr, nr, zclr; float zcd; vtex *r[HP_READS]; float vx1, vy1; } g_hp[HP_N]; static int g_hp_n;   // this frame's passes so far
 static struct { vtex *c0, *z; uint32_t draws; uint8_t rr, nr, zclr; float zcd; vtex *r[HP_READS]; int open; float vx1, vy1; } g_hpc;               // the open pass
 static uint64_t g_hp_seq;                       // presents so far (the frame number HUD-free uses: hle_nvn.c's g_frame_no is set from the game's thread)
-static vtex *g_hp_F; static int g_hp_k;         // learnt: the final image, and which pass drawing into it is the first HUD pass (1-based; 0: none)
-static int g_hp_count; static uint64_t g_hp_scene_seq;   // passes into F begun this frame; the frame the scene copy was made in (+1)
+static vtex *g_hp_F, *g_hp_shown; static int g_hp_k, g_hp_shown_k; // source/final image; pass counts for the HUD split or final composite
+static int g_hp_count, g_hp_shown_count; static uint64_t g_hp_scene_seq;   // passes into F begun this frame; the frame the scene copy was made in (+1)
 static VkImage g_hp_simg; static vmalloc_t g_hp_sa; static uint32_t g_hp_sw, g_hp_sh; static VkFormat g_hp_sfmt; static int g_hp_sfresh;
 // Depth guidance (nvn_fgen.h fg_depth_src): the scene's depth, learnt with the split (the depth target of the last pass before the first HUD pass whose shape is the final
 //   image's: not a shadow map), copied with the scene; g_hp_zgen counts its copy images (the presenting side names a new one to frame generation), g_hp_zseq the frame copied
@@ -2587,21 +2587,24 @@ static void sk_read(vtex *x); static void depth_read(vtex *x);   // (below: a re
 static void hp_pass_begin(VkCommandBuffer cb, vtex *c0) {
     if (!hudfree_on()) return;
     memset(&g_hpc, 0, sizeof g_hpc); g_hpc.c0 = c0; g_hpc.open = 1;
-    if (!c0 || c0 != g_hp_F || !g_hp_k || ++g_hp_count != g_hp_k) return;
-    if (c0->is3d || c0->samples > 1 || !(c0->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) return;
-    if (!g_hp_simg || g_hp_sw != c0->w || g_hp_sh != c0->h || g_hp_sfmt != c0->fmt) {   // (made, or made again at a new size / format; the old one goes when the GPU is done)
+    vtex *scene = NULL;
+    if (c0 && c0 == g_hp_F && g_hp_k && ++g_hp_count == g_hp_k) scene = c0;  // scene before the learned first HUD pass
+    else if (c0 && c0 == g_hp_shown && !g_hp_k && g_hp_F && g_hp_F != c0 &&
+             ++g_hp_shown_count == g_hp_shown_k) scene = g_hp_F;             // separate scene input before the final composite
+    if (!scene || scene->is3d || scene->samples > 1 || !(scene->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) return;
+    if (!g_hp_simg || g_hp_sw != scene->w || g_hp_sh != scene->h || g_hp_sfmt != scene->fmt) {   // (made, or made again at a new size / format; the old one goes when the GPU is done)
         if (g_hp_simg) { defer_add((dfr){ .kind = DF_IMAGE, .h.img = g_hp_simg, .a = g_hp_sa }); g_hp_simg = VK_NULL_HANDLE; }
-        VkImageCreateInfo ii = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = c0->fmt, .extent = { c0->w, c0->h, 1 }, .mipLevels = 1, .arrayLayers = 1,
+        VkImageCreateInfo ii = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = scene->fmt, .extent = { scene->w, scene->h, 1 }, .mipLevels = 1, .arrayLayers = 1,
                                  .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT };
         if (vkCreateImage(g_dev, &ii, NULL, &g_hp_simg)) { g_hp_simg = VK_NULL_HANDLE; return; }
         VkMemoryRequirements rq; vkGetImageMemoryRequirements(g_dev, g_hp_simg, &rq); g_hp_sa = vk_alloc(rq, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0);
-        VKCHECK(vkBindImageMemory(g_dev, g_hp_simg, g_hp_sa.b->mem, g_hp_sa.off)); g_hp_sw = c0->w; g_hp_sh = c0->h; g_hp_sfmt = c0->fmt; g_hp_sfresh = 1; }
+        VKCHECK(vkBindImageMemory(g_dev, g_hp_simg, g_hp_sa.b->mem, g_hp_sa.off)); g_hp_sw = scene->w; g_hp_sh = scene->h; g_hp_sfmt = scene->fmt; g_hp_sfresh = 1; }
     if (g_hp_sfresh) {   // (first use: UNDEFINED to GENERAL, as every image here)
         VkImageMemoryBarrier ib = { .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER, .srcAccessMask = 0, .dstAccessMask = VK_ACCESS_TRANSFER_WRITE_BIT, .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED,
             .newLayout = VK_IMAGE_LAYOUT_GENERAL, .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .image = g_hp_simg, .subresourceRange = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 } };
         vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT, VK_PIPELINE_STAGE_TRANSFER_BIT, 0, 0, NULL, 0, NULL, 1, &ib); g_hp_sfresh = 0; }
-    VkImageCopy ic = { { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 }, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 }, { c0->w, c0->h, 1 } };
-    vkCmdCopyImage(cb, c0->img, VK_IMAGE_LAYOUT_GENERAL, g_hp_simg, VK_IMAGE_LAYOUT_GENERAL, 1, &ic);
+    VkImageCopy ic = { { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 }, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 }, { scene->w, scene->h, 1 } };
+    vkCmdCopyImage(cb, scene->img, VK_IMAGE_LAYOUT_GENERAL, g_hp_simg, VK_IMAGE_LAYOUT_GENERAL, 1, &ic);
     vtex *Z = (framegen_mode() == 1 || framegen_mode() == 3) && fg_depth_on() ? g_hp_Z : NULL;   // (depth guidance: ours; Lossless Scaling's head guard, nvn_lsfg.h ls_hud, reads it too)
     if (Z && Z->img && Z->samples == 1 && !Z->is3d && (Z->aspect & VK_IMAGE_ASPECT_DEPTH_BIT) && (Z->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) {
         if (!g_hp_zimg || g_hp_zw != Z->w || g_hp_zh != Z->h || g_hp_zfmt != Z->fmt) {
@@ -2681,7 +2684,9 @@ static void hp_learn(vtex *shown) {
              shown ? shown->w : 0, shown ? shown->h : 0, k,
              k == 1 ? "st" : k == 2 ? "nd" : k == 3 ? "rd" : "th",
              k ? " drawing into it" : " (none found)"); } }
-    g_hp_F = F; g_hp_k = k; g_hp_n = 0; g_hp_count = 0; g_hp_seq++;
+    int shown_passes = 0; for (int i = 0; i < g_hp_n; i++) if (g_hp[i].c0 == shown) shown_passes++;
+    g_hp_F = F; g_hp_k = k; g_hp_shown = shown; g_hp_shown_k = shown_passes;
+    g_hp_n = 0; g_hp_count = g_hp_shown_count = 0; g_hp_seq++;
 }
 static void depth_read(vtex *x);   // (DM_VK_DEPTH_DISCARD: something reads this image, pass_begin)
 // ================= Stores no one reads (tilers: Adreno, Mali; from the Arceus engine) =================

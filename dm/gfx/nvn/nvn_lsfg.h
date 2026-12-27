@@ -63,7 +63,7 @@ typedef struct {
     // HUD-free (ls_hud, our own pass): hud the frame as shown, o the picture with its HUD back; hbase: the pipeline is there (else no HUD-free, nothing else lost)
     // work size (ls_setup_work): w x h is what the chain runs at, ow x oh the frame's own size (o, hud and sfull, the scene at the frame's size for the HUD rule)
     ls_img hud, o, sfull, sprev; uint32_t ow, oh; VkDescriptorSetLayout hdsl; VkPipelineLayout hpl; VkPipeline hpipe, hvar[4]; VkDescriptorPool hdp; VkDescriptorSet hds[2][LS_MAXGEN]; int hbase;
-    // head guard (ls_hud: the character's head / hair ghost fix): zv the scene depth's view (the caller's copy image), zon it is bound, zrev nearer = bigger depth, zfresh this frame's copy is valid,
+    // depth-guided reconstruction (ls_hud): zv the scene depth's view (the caller's copy image), zon it is bound, zrev nearer = bigger depth, zfresh this frame's copy is valid,
     //   zgen the caller's copy generation, h*: tuning read once from DM_LS_HEAD* (ls_head_push)
     VkImageView zv; int zon, zrev, zfresh, zgen, hinit, hdis, hdbg; float hlim, hzone[4], zsx, zsy, hzs[2]; int hzsset;
     int cam_on, cam_depth01; float cam_prev_from_cur[16];   // zsx/zsy: the share of the depth image the 3D render fills (the game's 3D render scale); hzs: DM_LS_HEAD_ZSCALE
@@ -295,7 +295,7 @@ static int ls_hud_base(lsfg *g) {
     for (uint32_t i = 0; i < 6; i++) b[i] = (VkDescriptorSetLayoutBinding){ i, i == 3 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, 1, VK_SHADER_STAGE_COMPUTE_BIT, NULL };
     VkDescriptorSetLayoutCreateInfo dli = { .sType = VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO, .bindingCount = 6, .pBindings = b };
     if (vkCreateDescriptorSetLayout(dev, &dli, NULL, &g->hdsl)) return 0;
-    VkPushConstantRange hpr = { VK_SHADER_STAGE_COMPUTE_BIT, 0, 112 };   // head guard: lim, flags, zone x0 x1 y0 y1, depth share x y
+    VkPushConstantRange hpr = { VK_SHADER_STAGE_COMPUTE_BIT, 0, 112 };   // depth/head-mask controls, interpolation time, camera flags and prev-from-current matrix
     VkPipelineLayoutCreateInfo pli = { .sType = VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO, .setLayoutCount = 1, .pSetLayouts = &g->hdsl, .pushConstantRangeCount = 1, .pPushConstantRanges = &hpr };
     if (vkCreatePipelineLayout(dev, &pli, NULL, &g->hpl)) return 0;
     // (the pipeline itself once the frame's format is known: ls_hud_pipe, one module per output format)
@@ -366,7 +366,7 @@ static void ls_hud_write(lsfg *g) {
             .descriptorType = j == 3 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_COMBINED_IMAGE_SAMPLER, .pImageInfo = &ii[j] };
         vkUpdateDescriptorSets(g->dev, 6, w, 0, NULL); }
 }
-// Head guard: the scene's depth (the caller's copy image zimg, format zfmt, far1 = its far plane is at 1.0) as ls_hud's binding 4. The device must be idle (the sets are rewritten)
+// Scene depth (the caller's copy image zimg, format zfmt, far1 = its far plane is at 1.0) as ls_hud's binding 4. The device must be idle (the sets are rewritten)
 static int ls_depth_src(lsfg *g, VkImage zimg, VkFormat zfmt, int far1) {
     if (g->zv) { vkDestroyImageView(g->dev, g->zv, NULL); g->zv = VK_NULL_HANDLE; }
     g->zon = 0; g->zrev = !far1;
@@ -377,7 +377,7 @@ static int ls_depth_src(lsfg *g, VkImage zimg, VkFormat zfmt, int far1) {
     if (g->hpipe) ls_hud_write(g);
     return g->zon;
 }
-// Head guard constants (once from the environment): DM_LS_HEAD=0 off, DM_LS_HEAD_MIN nearness floor (default 0.02), DM_LS_HEAD_ZONE=x0,x1,y0,y1 (screen fractions), DM_LS_HEAD_DEBUG=1 tints it red
+// Head-mask constants (once from the environment); camera reprojection is independent of DM_LS_HEAD: DM_LS_HEAD=0 off, DM_LS_HEAD_MIN nearness floor (default 0.02), DM_LS_HEAD_ZONE=x0,x1,y0,y1 (screen fractions), DM_LS_HEAD_DEBUG=1 tints it red
 static void ls_head_push(lsfg *g, VkCommandBuffer cb, int gen, int count) {
     if (!g->hinit) { g->hinit = 1; const char *e;
         g->hlim = (e = getenv("DM_LS_HEAD_MIN")) && atof(e) > 0 ? (float)atof(e) : 0.02f;

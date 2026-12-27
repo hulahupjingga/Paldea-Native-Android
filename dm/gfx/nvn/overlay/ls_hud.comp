@@ -2,9 +2,9 @@
 // HUD-free Lossless Scaling (nvn_lsfg.h ls_hud): its in-between picture, made from the scene alone, with the HUD of the newest real frame put back on top:
 //   where the frame as shown differs from its scene (the HUD drew there), the shown pixel; elsewhere the generated one. Same rule as fg_gen.frag's hud.
 //   Raw values throughout (UNORM views of all four images): no sRGB conversion either way.
-// HEAD GUARD (third-person games): panning smears a ghost over the character's head / hair / helmet. The character follows the camera, so it stays at the same screen place:
-//   where the scene depth says "a near, upright thing with far background around it" (the character, not ground, not a wall), the generated pixel is blended towards
-//   the newest real frame's pixel at the same place. Weight = how much of the 3x3 around it is that near thing (soft edge, dotted hair depth). The HUD rule still comes last.
+// CAMERA CONFIDENCE: the game's previous/current view-projection pair plus this frame's depth reprojects static world points
+//   to the interpolation time. Matching endpoints reinforce LSFG; mismatches (independent object motion / disocclusion) fall back
+//   toward the newest real scene. An optional foreground head mask remains a separate final correction.
 layout(local_size_x = 8, local_size_y = 8) in;
 layout(set = 0, binding = 0) uniform sampler2D gen;     // the in-between picture (Lossless Scaling's; smaller than o when it ran at the 3D render size: filtered up here)
 layout(set = 0, binding = 1) uniform sampler2D scene;   // the newest frame's scene (before its HUD pass), o's size

@@ -8663,7 +8663,7 @@ static void present_window_locked(vtex *x, const int crop[4]) {
         if (ls) ls_begin(ls, cb); else fg_begin(g, cb);
         VkImageCopy ic = { { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { cx, cy, 0 }, { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { 0, 0, 0 }, { (uint32_t)cw, (uint32_t)ch, 1 } };
         if (!ls) g->hud_on = hf;
-        if (ls && ls->w != (uint32_t)cw) {   // work size: the frame (or its scene) scaled down into c[p]; HUD-free: the scene also kept at the frame's size for the HUD rule
+        if (ls && (ls->w != (uint32_t)cw || ls->h != (uint32_t)ch)) {   // work size: the frame (or its scene) scaled down into c[p]; HUD-free: the scene also kept at the frame's size for the HUD rule
             VkImageBlit b = { { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { { hf ? 0 : cx, hf ? 0 : cy, 0 }, { (hf ? 0 : cx) + cw, (hf ? 0 : cy) + ch, 1 } },
                               { VK_IMAGE_ASPECT_COLOR_BIT, 0, 0, 1 }, { { 0, 0, 0 }, { (int32_t)ls->w, (int32_t)ls->h, 1 } } };
             vkCmdBlitImage(cb, hf ? g_hp_simg : x->img, VK_IMAGE_LAYOUT_GENERAL, ls->c[p].img, VK_IMAGE_LAYOUT_GENERAL, 1, &b, VK_FILTER_LINEAR);

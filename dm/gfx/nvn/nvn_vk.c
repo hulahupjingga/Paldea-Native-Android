@@ -2557,7 +2557,7 @@ static struct { vtex *c0, *z; uint32_t draws; uint8_t rr, nr, zclr; float zcd; v
 static struct { vtex *c0, *z; uint32_t draws; uint8_t rr, nr, zclr; float zcd; vtex *r[HP_READS]; int open; float vx1, vy1; } g_hpc;               // the open pass
 static uint64_t g_hp_seq;                       // presents so far (the frame number HUD-free uses: hle_nvn.c's g_frame_no is set from the game's thread)
 static vtex *g_hp_F, *g_hp_scene_cur; static int g_hp_k, g_hp_overlay_pass = -1, g_hp_source_pass = -1, g_hp_shown_pass = -1; // learned renderer pass indices
-static uint64_t g_hp_scene_seq;   // passes into F begun this frame; the frame the scene copy was made in (+1)
+static uint64_t g_hp_scene_seq;   // frame stamp of the scene copy (+1 while it belongs to the frame being presented)
 static VkImage g_hp_simg; static vmalloc_t g_hp_sa; static uint32_t g_hp_sw, g_hp_sh; static VkFormat g_hp_sfmt; static int g_hp_sfresh;
 // Depth guidance (nvn_fgen.h fg_depth_src): the scene's depth, learnt with the split (the depth target of the last pass before the first HUD pass whose shape is the final
 //   image's: not a shadow map), copied with the scene; g_hp_zgen counts its copy images (the presenting side names a new one to frame generation), g_hp_zseq the frame copied

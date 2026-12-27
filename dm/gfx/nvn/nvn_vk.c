@@ -2556,8 +2556,8 @@ enum { HP_N = 512, HP_READS = 8 };
 static struct { vtex *c0, *z; uint32_t draws; uint8_t rr, nr, zclr; float zcd; vtex *r[HP_READS]; float vx1, vy1; } g_hp[HP_N]; static int g_hp_n;   // this frame's passes so far
 static struct { vtex *c0, *z; uint32_t draws; uint8_t rr, nr, zclr; float zcd; vtex *r[HP_READS]; int open; float vx1, vy1; } g_hpc;               // the open pass
 static uint64_t g_hp_seq;                       // presents so far (the frame number HUD-free uses: hle_nvn.c's g_frame_no is set from the game's thread)
-static vtex *g_hp_F, *g_hp_shown; static int g_hp_k, g_hp_shown_k; // source/final image; pass counts for the HUD split or final composite
-static int g_hp_count, g_hp_shown_count; static uint64_t g_hp_scene_seq;   // passes into F begun this frame; the frame the scene copy was made in (+1)
+static vtex *g_hp_F; static int g_hp_k, g_hp_shown_pass; // scene source; pass index of the final composite when the HUD is separate
+static int g_hp_count; static uint64_t g_hp_scene_seq;   // passes into F begun this frame; the frame the scene copy was made in (+1)
 static VkImage g_hp_simg; static vmalloc_t g_hp_sa; static uint32_t g_hp_sw, g_hp_sh; static VkFormat g_hp_sfmt; static int g_hp_sfresh;
 // Depth guidance (nvn_fgen.h fg_depth_src): the scene's depth, learnt with the split (the depth target of the last pass before the first HUD pass whose shape is the final
 //   image's: not a shadow map), copied with the scene; g_hp_zgen counts its copy images (the presenting side names a new one to frame generation), g_hp_zseq the frame copied
@@ -2588,8 +2588,8 @@ static void hp_pass_begin(VkCommandBuffer cb, vtex *c0) {
     memset(&g_hpc, 0, sizeof g_hpc); g_hpc.c0 = c0; g_hpc.open = 1;
     vtex *scene = NULL;
     if (c0 && c0 == g_hp_F && g_hp_k && ++g_hp_count == g_hp_k) scene = c0;  // scene before the learned first HUD pass
-    else if (c0 && c0 == g_hp_shown && !g_hp_k && g_hp_F && g_hp_F != c0 &&
-             ++g_hp_shown_count == g_hp_shown_k) scene = g_hp_F;             // separate scene input before the final composite
+    else if (c0 && !g_hp_k && g_hp_F && g_hp_F != c0 && g_hp_n == g_hp_shown_pass)
+        scene = g_hp_F;                                                        // separate scene input before the final composite
     if (!scene || scene->is3d || scene->samples > 1 || !(scene->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT)) return;
     if (!g_hp_simg || g_hp_sw != scene->w || g_hp_sh != scene->h || g_hp_sfmt != scene->fmt) {   // (made, or made again at a new size / format; the old one goes when the GPU is done)
         if (g_hp_simg) { defer_add((dfr){ .kind = DF_IMAGE, .h.img = g_hp_simg, .a = g_hp_sa }); g_hp_simg = VK_NULL_HANDLE; }
@@ -2632,8 +2632,8 @@ static void hp_pass_begin(VkCommandBuffer cb, vtex *c0) {
 // at the present (before the window gets the frame): the split learnt from this frame for the next one, and a fresh frame begins
 static void hp_learn(vtex *shown) {
     if (!hudfree_on()) {
-        g_hp_n = 0; g_hp_F = g_hp_shown = NULL; g_hp_k = g_hp_shown_k = 0;
-        g_hp_count = g_hp_shown_count = 0; g_hp_scene_seq = 0; g_hp_Z = NULL; g_hp_zseq = 0;
+        g_hp_n = 0; g_hp_F = NULL; g_hp_k = 0; g_hp_shown_pass = -1;
+        g_hp_count = 0; g_hp_scene_seq = 0; g_hp_Z = NULL; g_hp_zseq = 0;
         return;
     }
     hp_pass_end();
@@ -2690,9 +2690,8 @@ static void hp_learn(vtex *shown) {
              F ? F->w : 0, F ? F->h : 0, F == shown ? " (shown image)" : " (renderer target)",
              shown ? shown->w : 0, shown ? shown->h : 0,
              k ? "from a separate overlay pass" : F != shown ? "composited in the final pass" : "not separated"); } }
-    int shown_passes = 0; for (int i = 0; i < g_hp_n; i++) if (g_hp[i].c0 == shown) shown_passes++;
-    g_hp_F = F; g_hp_k = k; g_hp_shown = shown; g_hp_shown_k = shown_passes;
-    g_hp_n = 0; g_hp_count = g_hp_shown_count = 0; g_hp_seq++;
+    g_hp_F = F; g_hp_k = k; g_hp_shown_pass = s;
+    g_hp_n = 0; g_hp_count = 0; g_hp_seq++;
 }
 static void depth_read(vtex *x);   // (DM_VK_DEPTH_DISCARD: something reads this image, pass_begin)
 // ================= Stores no one reads (tilers: Adreno, Mali; from the Arceus engine) =================
@@ -8963,8 +8962,8 @@ uint64_t mtl_present(const tex_t *t, double period_s, const int crop[4]) {
     uint64_t hp_scene = g_hp_scene_seq == g_hp_seq + 1;   // (HUD-free: this frame's scene copy was made; read before hp_learn starts the next frame)
     // (the copy was taken at the pass learnt from the frame before; this frame's own split can differ (a title screen's passes change from frame to frame):
     //   then the copy is not this frame's scene and this frame goes without HUD-free; S25+, Legends: Arceus's title screen split, 2026-11-20)
-    { vtex *oF = g_hp_F, *oS = g_hp_shown; int ok = g_hp_k, os = g_hp_shown_k;
-      hp_learn(tex_res(t)); g_hp_scene_ok = hp_scene && g_hp_F == oF && g_hp_k == ok && g_hp_shown == oS && g_hp_shown_k == os; }
+    { vtex *oF = g_hp_F; int ok = g_hp_k, os = g_hp_shown_pass;
+      hp_learn(tex_res(t)); g_hp_scene_ok = hp_scene && g_hp_F == oF && g_hp_k == ok && g_hp_shown_pass == os; }
     if (hold_on()) {
         if (hold_dec()) { vtex *sx = tex_res(t); if (sx) fgr_read_img(sx, sx->w, sx->h, (uint32_t)sx->fmt, FGR_SHOWN); }   // (shown: its last stores are needed)
         hold_flush(0);   // the whole frame to the GPU, before it is shown

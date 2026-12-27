@@ -9,6 +9,9 @@ on:
         description: "Include custom Vulkan drivers (libadrenotools)"
         type: boolean
         default: true
+  push:
+    branches:
+      - LSFG3OPTIMIZED
 
 env:
   WORK: /home/runner/psa-build

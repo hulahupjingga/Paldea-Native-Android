@@ -2644,7 +2644,7 @@ static void hp_learn(vtex *shown) {
         // a scene colour plus a post-process input). The old exactly-one rule discarded the
         // scene/HUD split in that case. Prefer the latest current-frame, copyable colour source
         // with presentation-compatible dimensions and format; never mistake depth, MSAA or a 3D slice for it.
-        int best_pass = -1; vtex *candidate = NULL;
+        int best_pass = -1, best_depth = 0; vtex *candidate = NULL;
         for (int i = 0; i < g_hp[s].nr; i++) {
             vtex *q = g_hp[s].r[i]; if (!q || q->hp_stamp != g_hp_seq + 1) continue;
             if (q->is3d || q->samples != 1 || !(q->aspect & VK_IMAGE_ASPECT_COLOR_BIT) ||
@@ -2654,8 +2654,12 @@ static void hp_learn(vtex *shown) {
             // hp_pass_begin captures only a pass's first colour target, so secondary MRT slots
             // cannot be selected as the scene source even when the final composite samples them.
             if (written >= s || written >= g_hp_n || g_hp[written].c0 != q) continue;
-            // Prefer the most recently rendered compatible source; keep read order for same-pass ties.
-            if (written >= best_pass) { best_pass = written; candidate = q; }
+            // Prefer a source rendered with depth (the 3D scene) over a same-sized UI layer;
+            // among equal candidates, use the most recently rendered compatible target.
+            int depth = g_hp[written].z != NULL;
+            if (depth > best_depth || (depth == best_depth && written >= best_pass)) {
+                best_depth = depth; best_pass = written; candidate = q;
+            }
         }
         if (candidate) F = candidate;
     }

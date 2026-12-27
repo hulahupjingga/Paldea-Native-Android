@@ -2638,18 +2638,15 @@ static void hp_learn(vtex *shown) {
         // a scene colour plus a post-process input). The old exactly-one rule discarded the
         // scene/HUD split in that case. Prefer the latest current-frame, copyable colour source
         // with presentation-compatible dimensions and format; never mistake depth, MSAA or a 3D slice for it.
-        int best_pass = -1; uint64_t best_area = 0; vtex *candidate = NULL;
+        int best_pass = -1; vtex *candidate = NULL;
         for (int i = 0; i < g_hp[s].nr; i++) {
-            vtex *q = g_hp[s].r[i]; if (!q) continue;
+            vtex *q = g_hp[s].r[i]; if (!q || q->hp_stamp != g_hp_seq + 1) continue;
             if (q->is3d || q->samples != 1 || !(q->aspect & VK_IMAGE_ASPECT_COLOR_BIT) ||
                 !(q->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || q->fmt != shown->fmt ||
                 q->w != shown->w || q->h != shown->h) continue;
             int written = (int)q->hp_pass;
-            uint64_t area = (uint64_t)q->w * q->h;
-            // Prefer the most recently rendered compatible source; break ties by area.
-            if (written > best_pass || (written == best_pass && area > best_area)) {
-                best_pass = written; best_area = area; candidate = q;
-            }
+            // Prefer the most recently rendered compatible source; keep read order for same-pass ties.
+            if (written >= best_pass) { best_pass = written; candidate = q; }
         }
         if (candidate) F = candidate;
     }

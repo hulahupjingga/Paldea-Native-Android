@@ -2636,8 +2636,8 @@ static void hp_learn(vtex *shown) {
     if (s >= 0 && shown && g_hp[s].nr) {
         // A final composite can read more than one render target from this frame (for example,
         // a scene colour plus a post-process input). The old exactly-one rule discarded the
-        // scene/HUD split in that case. Prefer the largest current-frame, copyable colour source
-        // with the shown image's aspect ratio; never mistake depth, MSAA or a 3D slice for it.
+        // scene/HUD split in that case. Prefer the latest current-frame, copyable colour source
+        // with presentation-compatible dimensions and format; never mistake depth, MSAA or a 3D slice for it.
         int best_pass = -1; uint64_t best_area = 0; vtex *candidate = NULL;
         for (int i = 0; i < g_hp[s].nr; i++) {
             vtex *q = g_hp[s].r[i]; if (!q) continue;

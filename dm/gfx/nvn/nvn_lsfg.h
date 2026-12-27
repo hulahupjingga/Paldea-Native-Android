@@ -49,7 +49,7 @@ static const uint8_t LS_CNT[LS_NSH][4] = {
 enum { LS_S_ZERO, LS_S_WHITE, LS_S_EDGE };   // samplers: outside the image is transparent black / opaque white / the edge texel
 typedef struct { VkImage img; VkImageView view, pview; fg_mem mem; int has; uint32_t w, h; } ls_img;   // (pview: the picture in the frame's own format, for the caller)
 typedef struct {
-    VkDevice dev; VkPhysicalDevice pd; VkFormat fmt, ufmt; uint32_t w, h, fw, fh; float flow; int base, failed, fresh, p, hist, stripped; uint64_t n; const char *why;
+    VkDevice dev; VkPhysicalDevice pd; VkFormat fmt, ufmt; uint32_t w, h, fw, fh; float flow; int base, failed, fresh, initialized, p, hist, stripped; uint64_t n; const char *why;
     uint32_t *spv[LS_NSH]; size_t nspv[LS_NSH];   // the player's shaders (bytes)
     VkSampler samp[3]; VkDescriptorSetLayout dsl[LS_NSH]; VkPipelineLayout pl[LS_NSH]; VkPipeline pipe[LS_NSH]; VkDescriptorPool dp;
     VkBuffer ubo; VkDeviceMemory umem; uint8_t *umap; uint32_t ustride;   // LS_BLOCKS blocks of 3 kinds: plain, "first motion pass", "first detail pass" (bound as a dynamic offset)
@@ -182,7 +182,7 @@ static void ls_images_free(lsfg *g) {
         if (i->img) vkDestroyImage(g->dev, i->img, NULL);
         if (i->has) fg_mem_put(g->dev, i->mem);
         memset(i, 0, sizeof *i); }
-    g->nall = 0; g->w = g->h = 0; g->ow = g->oh = 0;
+    g->nall = 0; g->w = g->h = 0; g->ow = g->oh = 0; g->initialized = 0;
 }
 // The three alignment outputs per mip are temporal history: the first ingest can sample slots
 // that have not yet been populated, so they (like the black sentinel) need a deterministic zero.
@@ -481,19 +481,24 @@ static void ls_begin(lsfg *g, VkCommandBuffer cb) {
     const VkImageSubresourceRange rg = { VK_IMAGE_ASPECT_COLOR_BIT, 0, 1, 0, 1 };
     const VkClearColorValue zero = { { 0, 0, 0, 0 } };
     VkImageMemoryBarrier b[LS_NIMG];
+    const VkPipelineStageFlags src_stage = g->initialized ? VK_PIPELINE_STAGE_ALL_COMMANDS_BIT : VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT;
+    const VkAccessFlags src_access = g->initialized ? VK_ACCESS_MEMORY_READ_BIT | VK_ACCESS_MEMORY_WRITE_BIT : 0;
+    const VkImageLayout old_layout = g->initialized ? VK_IMAGE_LAYOUT_GENERAL : VK_IMAGE_LAYOUT_UNDEFINED;
     for (int k = 0; k < g->nall; k++) {
-            // Frame/HUD inputs are copied before use. Alignment outputs retain three frames of
+        // Frame/HUD inputs are copied before use. Alignment outputs retain three frames of
         // history and early passes sample the not-yet-filled slots, so initialize those plus zero.
         const int transfer = !!(ls_img_usage(g, g->all[k]) & VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         b[k] = (VkImageMemoryBarrier){ .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
+            .srcAccessMask = src_access,
             .dstAccessMask = transfer ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_SHADER_WRITE_BIT,
-            .oldLayout = VK_IMAGE_LAYOUT_UNDEFINED, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
+            .oldLayout = old_layout, .newLayout = VK_IMAGE_LAYOUT_GENERAL,
             .srcQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, .dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED,
             .image = g->all[k]->img, .subresourceRange = rg };
     }
-    if (g->nall) vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
+    if (g->nall) vkCmdPipelineBarrier(cb, src_stage,
         VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
         0, 0, NULL, 0, NULL, (uint32_t)g->nall, b);
+    g->initialized = 1;
     // The sentinel and temporal alignment slots are the only images read before their first write.
     vkCmdClearColorImage(cb, g->zero.img, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &rg);
     for (int l = 0; l < LS_MIPS; l++) for (int k = 0; k < 3; k++) for (int p = 0; p < 2; p++)

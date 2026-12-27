@@ -189,10 +189,15 @@ static int ls_img_make(lsfg *g, ls_img *i, VkFormat fmt, uint32_t w, uint32_t h,
     if (g->nall >= LS_NIMG) return 0;
     w = w ? w : 1; h = h ? h : 1; g->all[g->nall++] = i;
     // (pfmt not fmt: the image is the frame's sRGB format, so a blit or copy of it converts right; the shaders write it through a UNORM view)
+    // Only generated pictures are ever copied out of LSFG images (the PC validation test reads m[] back).
+    // Keeping TRANSFER_SRC off every other intermediate avoids advertising an unused access path to mobile
+    // tilers, which can otherwise constrain framebuffer compression / image placement decisions.
+    VkImageUsageFlags usage = VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (i == &g->m[0] || i == &g->m[1] || i == &g->m[2]) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     VkImageCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .flags = pfmt != fmt ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT : 0,
         .imageType = VK_IMAGE_TYPE_2D, .format = pfmt,
         .extent = { w, h, 1 }, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
-        .usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT };
+        .usage = usage };
     if (vkCreateImage(g->dev, &ci, NULL, &i->img)) { i->img = VK_NULL_HANDLE; return 0; }
     if (!fg_mem_get(g->dev, g->pd, i->img, &i->mem)) return 0;
     i->has = 1;

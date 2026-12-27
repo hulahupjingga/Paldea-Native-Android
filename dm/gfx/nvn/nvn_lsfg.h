@@ -184,11 +184,19 @@ static void ls_images_free(lsfg *g) {
         memset(i, 0, sizeof *i); }
     g->nall = 0; g->w = g->h = 0; g->ow = g->oh = 0;
 }
-// Transfer usage is role-specific: only the frame/HUD inputs are copied in, and only generated
-// pictures are copied out by the standalone validation test. Scratch images are storage-only.
+// The three alignment outputs per mip are temporal history: the first ingest can sample slots
+// that have not yet been populated, so they (like the black sentinel) need a deterministic zero.
+static int ls_img_init_clear(const lsfg *g, const ls_img *i) {
+    if (i == &g->zero) return 1;
+    for (int l = 0; l < LS_MIPS; l++) for (int k = 0; k < 3; k++) for (int p = 0; p < 2; p++)
+        if (i == &g->al[l].out[k][p]) return 1;
+    return 0;
+}
+// Transfer usage is role-specific: frame/HUD inputs and initialized history are destinations;
+// generated pictures are copied out only by the standalone validation test.
 static VkImageUsageFlags ls_img_usage(const lsfg *g, const ls_img *i) {
     VkImageUsageFlags usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    if (i == &g->zero || i == &g->c[0] || i == &g->c[1] || i == &g->hud || i == &g->sfull)
+    if (ls_img_init_clear(g, i) || i == &g->c[0] || i == &g->c[1] || i == &g->hud || i == &g->sfull)
         usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
     if (i == &g->m[0] || i == &g->m[1] || i == &g->m[2]) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
     return usage;
@@ -474,8 +482,8 @@ static void ls_begin(lsfg *g, VkCommandBuffer cb) {
     const VkClearColorValue zero = { { 0, 0, 0, 0 } };
     VkImageMemoryBarrier b[LS_NIMG];
     for (int k = 0; k < g->nall; k++) {
-        // Inputs are copied before their first shader read; all scratch/output images are fully
-        // written by their first producing dispatch. Only the 1x1 sentinel is read before a write.
+            // Frame/HUD inputs are copied before use. Alignment outputs retain three frames of
+        // history and early passes sample the not-yet-filled slots, so initialize those plus zero.
         const int transfer = !!(ls_img_usage(g, g->all[k]) & VK_IMAGE_USAGE_TRANSFER_DST_BIT);
         b[k] = (VkImageMemoryBarrier){ .sType = VK_STRUCTURE_TYPE_IMAGE_MEMORY_BARRIER,
             .dstAccessMask = transfer ? VK_ACCESS_TRANSFER_WRITE_BIT : VK_ACCESS_SHADER_WRITE_BIT,
@@ -486,8 +494,10 @@ static void ls_begin(lsfg *g, VkCommandBuffer cb) {
     if (g->nall) vkCmdPipelineBarrier(cb, VK_PIPELINE_STAGE_TOP_OF_PIPE_BIT,
         VK_PIPELINE_STAGE_TRANSFER_BIT | VK_PIPELINE_STAGE_COMPUTE_SHADER_BIT,
         0, 0, NULL, 0, NULL, (uint32_t)g->nall, b);
-    // This is the only image whose initial contents are intentionally consumed before a producer runs.
+    // The sentinel and temporal alignment slots are the only images read before their first write.
     vkCmdClearColorImage(cb, g->zero.img, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &rg);
+    for (int l = 0; l < LS_MIPS; l++) for (int k = 0; k < 3; k++) for (int p = 0; p < 2; p++)
+        vkCmdClearColorImage(cb, g->al[l].out[k][p].img, VK_IMAGE_LAYOUT_GENERAL, &zero, 1, &rg);
 }
 // What the passes before wrote (and the caller's copy into c[p]) is visible to the next pass
 static void ls_bar(VkCommandBuffer cb) {

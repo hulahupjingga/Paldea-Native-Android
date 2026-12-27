@@ -2675,8 +2675,12 @@ static void hp_learn(vtex *shown) {
         g_hp_zshx = g_hp_zshy = 0;   // (how much of Z the 3D render fills, from the viewports the passes on it drew with: 0 unknown)
         if (Z) { float vx = 0, vy = 0; for (int i = 0; i < g_hp_n; i++) if (g_hp[i].z == Z) { if (g_hp[i].vx1 > vx) vx = g_hp[i].vx1; if (g_hp[i].vy1 > vy) vy = g_hp[i].vy1; }
             if (vx > 8 && vy > 8) { g_hp_zshx = fminf(1.0f, vx / (float)Z->w); g_hp_zshy = fminf(1.0f, vy / (float)Z->h); } } }
-    if (F != g_hp_F || k != g_hp_k) { static int said; if (said < 12) { said++; VLOG("frame generation, HUD-free: the final image %ux%u, the HUD from its %d%s pass drawing into it%s", F ? F->w : 0, F ? F->h : 0, k,
-                                                                                   k == 1 ? "st" : k == 2 ? "nd" : k == 3 ? "rd" : "th", k ? "" : " (none found: the frame as it is)"); } }
+    if (F != g_hp_F || k != g_hp_k) { static int said; if (said < 12) { said++;
+        VLOG("frame generation, HUD-free: scene source %ux%u%s, final image %ux%u, HUD from its %d%s pass%s",
+             F ? F->w : 0, F ? F->h : 0, F == shown ? " (shown image)" : " (renderer target)",
+             shown ? shown->w : 0, shown ? shown->h : 0, k,
+             k == 1 ? "st" : k == 2 ? "nd" : k == 3 ? "rd" : "th",
+             k ? " drawing into it" : " (none found)"); } }
     g_hp_F = F; g_hp_k = k; g_hp_n = 0; g_hp_count = 0; g_hp_seq++;
 }
 static void depth_read(vtex *x);   // (DM_VK_DEPTH_DISCARD: something reads this image, pass_begin)

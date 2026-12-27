@@ -2552,10 +2552,10 @@ static int merge_on(void) { static int v = -1; if (v < 0) { const char *e = gete
 // copied (the scene, HUD-less) and frame generation is fed that copy, with the frame as shown for fg_gen.frag to put the HUD back on top (nvn_fgen.h hud).
 // Our own frame generation only (DM_FRAMEGEN=on); DM_FRAMEGEN_HUDFREE=0 leaves it out. Everything here runs on the thread that builds the GPU's work
 static int framegen_mode(void);
-enum { HP_N = 512 };
+enum { HP_N = 512, HP_READS = 8 };
 // (z: the pass's depth target; zclr / zcd: it clears it, to what: the far plane, which tells which way round the game keeps depth)
-static struct { vtex *c0, *z; uint32_t draws; uint8_t rr, nr, zclr; float zcd; vtex *r[4]; float vx1, vy1; } g_hp[HP_N]; static int g_hp_n;   // this frame's passes so far
-static struct { vtex *c0, *z; uint32_t draws; uint8_t rr, nr, zclr; float zcd; vtex *r[4]; int open; float vx1, vy1; } g_hpc;               // the open pass
+static struct { vtex *c0, *z; uint32_t draws; uint8_t rr, nr, zclr; float zcd; vtex *r[HP_READS]; float vx1, vy1; } g_hp[HP_N]; static int g_hp_n;   // this frame's passes so far
+static struct { vtex *c0, *z; uint32_t draws; uint8_t rr, nr, zclr; float zcd; vtex *r[HP_READS]; int open; float vx1, vy1; } g_hpc;               // the open pass
 static uint64_t g_hp_seq;                       // presents so far (the frame number HUD-free uses: hle_nvn.c's g_frame_no is set from the game's thread)
 static vtex *g_hp_F; static int g_hp_k;         // learnt: the final image, and which pass drawing into it is the first HUD pass (1-based; 0: none)
 static int g_hp_count; static uint64_t g_hp_scene_seq;   // passes into F begun this frame; the frame the scene copy was made in (+1)
@@ -2572,7 +2572,7 @@ static int hudfree_on(void) {
 static void hp_read(vtex *x) {   // (sk_read: sampled, copied, loaded, shown)
     if (!g_hpc.open || !x || x == g_hpc.c0 || x->hp_stamp != g_hp_seq + 1) return;
     g_hpc.rr = 1; for (int i = 0; i < g_hpc.nr; i++) if (g_hpc.r[i] == x) return;
-    if (g_hpc.nr < 4) g_hpc.r[g_hpc.nr++] = x;
+    if (g_hpc.nr < HP_READS) g_hpc.r[g_hpc.nr++] = x;
 }
 // (vp: the draw's viewport x y w h; the far corner of the largest one a pass draws with is how much of its depth image the 3D render fills, the head guard's depth region)
 static void hp_draw(const float *vp) { if (!g_hpc.open) return; g_hpc.draws++;

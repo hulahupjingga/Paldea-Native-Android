@@ -2626,7 +2626,7 @@ static void hp_pass_begin(VkCommandBuffer cb, vtex *c0) {
             // a read of the game's depth: its store stays (the held frame's verdict, the learnt skips, DM_VK_DEPTH_DISCARD), not one of the HUD pass's own reads
             int op = g_hpc.open; g_hpc.open = 0; sk_read(Z); depth_read(Z); g_hpc.open = op;
             g_hp_zseq = g_hp_seq + 1; } }
-    barrier_all(cb);   // (the copy reads the scene before the HUD pass draws on it)
+    barrier_all(cb);   // the scene copy must be visible before either overlay or final-composite work begins
     g_hp_scene_seq = g_hp_seq + 1;
 }
 // at the present (before the window gets the frame): the split learnt from this frame for the next one, and a fresh frame begins

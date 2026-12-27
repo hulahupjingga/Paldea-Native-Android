@@ -2673,7 +2673,8 @@ static void hp_learn(vtex *shown) {
         //   (what a pass clears it to is the far plane); unknown either way: none
         vtex *Z = NULL; int far1 = -1;
         int lsm = framegen_mode() == 3;   // (Lossless Scaling's head guard: the largest candidate, the one the 3D scene is drawn in; a half-size one after it is an effects pass. Ours: the last, as before)
-        for (int i = (ik >= 0 ? ik : g_hp_n) - 1; i >= 0 && F && (lsm || !Z); i--) { vtex *z = g_hp[i].z;
+        int z_end = ik >= 0 ? ik : F != shown && !k && F ? (int)F->hp_pass + 1 : g_hp_n;
+        for (int i = z_end - 1; i >= 0 && F && (lsm || !Z); i--) { vtex *z = g_hp[i].z;
             if (z && g_hp[i].draws && (uint64_t)z->w * 4 * z->h >= (uint64_t)F->w * F->h && fabs((double)z->w * F->h - (double)z->h * F->w) <= 0.02 * (double)z->w * F->h
                 && (!Z || (uint64_t)z->w * z->h > (uint64_t)Z->w * Z->h)) Z = z; }
         for (int i = 0; i < g_hp_n && Z; i++) if (g_hp[i].z == Z && g_hp[i].zclr) far1 = g_hp[i].zcd > 0.5f;

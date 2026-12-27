@@ -378,7 +378,7 @@ static int ls_depth_src(lsfg *g, VkImage zimg, VkFormat zfmt, int far1) {
 // Head guard constants (once from the environment): DM_LS_HEAD=0 off, DM_LS_HEAD_MIN nearness floor (default 0.02), DM_LS_HEAD_ZONE=x0,x1,y0,y1 (screen fractions), DM_LS_HEAD_DEBUG=1 tints it red
 static void ls_head_push(lsfg *g, VkCommandBuffer cb) {
     if (!g->hinit) { g->hinit = 1; const char *e;
-        g->hlim = (e = getenv("DM_LS_HEAD_MIN")) && atof(e) > 0 ? (float)atof(e) : 0.02f;
+        g->hlim = (e = getenv("DM_LS_HEAD_MIN")) && atof(e) > 0 ? (float)atof(e) : 0.005f;
         g->hzone[0] = 0.28f; g->hzone[1] = 0.72f; g->hzone[2] = 0.08f; g->hzone[3] = 0.85f;
         if ((e = getenv("DM_LS_HEAD_ZONE"))) { float z[4]; if (sscanf(e, "%f,%f,%f,%f", &z[0], &z[1], &z[2], &z[3]) == 4) memcpy(g->hzone, z, sizeof z); }
         g->hdbg = (e = getenv("DM_LS_HEAD_DEBUG")) && atoi(e); g->hdis = (e = getenv("DM_LS_HEAD")) && !atoi(e);

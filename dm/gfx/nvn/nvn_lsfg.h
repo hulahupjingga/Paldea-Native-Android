@@ -386,7 +386,7 @@ static void ls_head_push(lsfg *g, VkCommandBuffer cb, int gen, int count) {
         g->hdbg = (e = getenv("DM_LS_HEAD_DEBUG")) && atoi(e); g->hdis = (e = getenv("DM_LS_HEAD")) && !atoi(e);
         if ((e = getenv("DM_LS_HEAD_ZSCALE"))) { float a, b; int n = sscanf(e, "%f,%f", &a, &b); if (n >= 1 && a > 0.1f && a <= 1.0f) { g->hzs[0] = a; g->hzs[1] = n == 2 && b > 0.1f && b <= 1.0f ? b : a; g->hzsset = 1; } } }
     struct { float lim; uint32_t flags; float z[4]; float s[2]; float t; uint32_t cflags; float pad[2]; float m[16]; } pc = {
-        g->hlim, (g->zon && g->zfresh && !g->hdis ? 1u : 0u) | (g->zrev ? 2u : 0u) | (g->hdbg ? 4u : 0u),
+        g->hlim, (g->zon && g->zfresh ? 1u : 0u) | (g->zrev ? 2u : 0u) | (g->hdbg ? 4u : 0u) | (!g->hdis ? 8u : 0u),
         { g->hzone[0], g->hzone[1], g->hzone[2], g->hzone[3] },
         { g->hzsset ? g->hzs[0] : (g->zsx > 0.1f ? g->zsx : 1.0f), g->hzsset ? g->hzs[1] : (g->zsy > 0.1f ? g->zsy : 1.0f) },
         (float)(gen + 1) / (float)(count + 1), (g->cam_on && g->zfresh && g->zon ? 1u : 0u) | (g->cam_depth01 ? 2u : 0u), { 0, 0 }, { 0 } };

@@ -2583,7 +2583,7 @@ static void hp_pass_end(void) {
                          g_hp[g_hp_n].z = g_hpc.z; g_hp[g_hp_n].zclr = g_hpc.zclr; g_hp[g_hp_n].zcd = g_hpc.zcd; g_hp[g_hp_n].vx1 = g_hpc.vx1; g_hp[g_hp_n].vy1 = g_hpc.vy1; g_hp_n++; }
 }
 static void sk_read(vtex *x); static void depth_read(vtex *x);   // (below: a read of an image, for the stores)
-// a game pass begins (after its barrier, before vkCmdBeginRendering): its first colour target noted; the learnt first HUD pass into the final image takes the scene copy first
+// a game pass begins (after its barrier, before vkCmdBeginRendering): capture before the learned HUD overlay or final scene/UI composite
 static void hp_pass_begin(VkCommandBuffer cb, vtex *c0) {
     if (!hudfree_on()) return;
     memset(&g_hpc, 0, sizeof g_hpc); g_hpc.c0 = c0; g_hpc.open = 1;
@@ -2632,7 +2632,11 @@ static void hp_pass_begin(VkCommandBuffer cb, vtex *c0) {
 }
 // at the present (before the window gets the frame): the split learnt from this frame for the next one, and a fresh frame begins
 static void hp_learn(vtex *shown) {
-    if (!hudfree_on()) { g_hp_n = 0; return; }
+    if (!hudfree_on()) {
+        g_hp_n = 0; g_hp_F = g_hp_shown = NULL; g_hp_k = g_hp_shown_k = 0;
+        g_hp_count = g_hp_shown_count = 0; g_hp_scene_seq = 0; g_hp_Z = NULL; g_hp_zseq = 0;
+        return;
+    }
     hp_pass_end();
     vtex *F = shown; int s = -1;
     for (int i = 0; i < g_hp_n; i++) if (g_hp[i].c0 == shown) s = i;
@@ -2679,11 +2683,10 @@ static void hp_learn(vtex *shown) {
         if (Z) { float vx = 0, vy = 0; for (int i = 0; i < g_hp_n; i++) if (g_hp[i].z == Z) { if (g_hp[i].vx1 > vx) vx = g_hp[i].vx1; if (g_hp[i].vy1 > vy) vy = g_hp[i].vy1; }
             if (vx > 8 && vy > 8) { g_hp_zshx = fminf(1.0f, vx / (float)Z->w); g_hp_zshy = fminf(1.0f, vy / (float)Z->h); } } }
     if (F != g_hp_F || k != g_hp_k) { static int said; if (said < 12) { said++;
-        VLOG("frame generation, HUD-free: scene source %ux%u%s, final image %ux%u, HUD from its %d%s pass%s",
+        VLOG("frame generation, HUD-free: scene source %ux%u%s, final image %ux%u, HUD %s",
              F ? F->w : 0, F ? F->h : 0, F == shown ? " (shown image)" : " (renderer target)",
-             shown ? shown->w : 0, shown ? shown->h : 0, k,
-             k == 1 ? "st" : k == 2 ? "nd" : k == 3 ? "rd" : "th",
-             k ? " drawing into it" : " (none found)"); } }
+             shown ? shown->w : 0, shown ? shown->h : 0,
+             k ? "from a separate overlay pass" : F != shown ? "composited in the final pass" : "not separated"); } }
     int shown_passes = 0; for (int i = 0; i < g_hp_n; i++) if (g_hp[i].c0 == shown) shown_passes++;
     g_hp_F = F; g_hp_k = k; g_hp_shown = shown; g_hp_shown_k = shown_passes;
     g_hp_n = 0; g_hp_count = g_hp_shown_count = 0; g_hp_seq++;

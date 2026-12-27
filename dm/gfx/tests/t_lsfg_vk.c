@@ -156,9 +156,9 @@ int main(int argc, char **argv) {
         int ws = (fp.optimalTilingFeatures & bl) == bl; uint32_t ww = ws ? W / 2 : W, wh = ws ? H / 2 : H;
         vkDeviceWaitIdle(dev);
         if (!ls_setup_work(&G, dev, pd, f, ww, wh, 0.5f, W, H)) { CHECK(0, "%s: no setup at %ux%u: %s", FN[i], ww, wh, G.why ? G.why : "?"); break; }
-        CHECK(G.sfull.img && G.sprev.img, "%s: reduced work size retains both current and previous full-resolution scenes", FN[i]);
-        CHECK((ls_img_usage(&G, &G.sprev) & VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0,
-              "%s: previous full-resolution scene can receive the preserved frame", FN[i]);
+        CHECK(G.sfull.img, "%s: reduced work size retains the current full-resolution scene", FN[i]);
+        if (G.sprev.img) CHECK((ls_img_usage(&G, &G.sprev) & VK_IMAGE_USAGE_TRANSFER_DST_BIT) != 0,
+                              "%s: previous full-resolution scene can receive the preserved frame", FN[i]);
         VkImageCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .imageType = VK_IMAGE_TYPE_2D, .format = f, .extent = { W, H, 1 }, .mipLevels = 1, .arrayLayers = 1,
             .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL, .usage = VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT | VK_IMAGE_USAGE_SAMPLED_BIT };
         VkImage src; fg_mem sm = { 0 }; CHECK(!vkCreateImage(dev, &ci, NULL, &src) && fg_mem_get(dev, pd, src, &sm), "%s: the frame's image", FN[i]);

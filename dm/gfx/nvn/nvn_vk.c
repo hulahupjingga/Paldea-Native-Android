@@ -2527,7 +2527,7 @@ typedef struct vtex {
     _Atomic int pre;                       // uploaded ahead (mtl_tex_preupload) and not drawn yet: counted in g_pre_unused
     struct { uint64_t key, frame; uint16_t lv, ly; uint8_t asp, dc; } sk[8]; int nsk; int presented;   // stores of its attachments not yet read or overwritten (sk_*); shown in the window
     uint8_t dkeep; uint64_t dfirst;        // DM_VK_DEPTH_DISCARD: something read this depth image (keep storing it); the frame it was first a pass's depth (depth_store)
-    uint64_t hp_stamp;                     // HUD-free frame generation: g_hp_seq + 1 of the frame it was last a render target in (hp_*)
+    uint64_t hp_stamp; uint16_t hp_pass;   // HUD-free: frame stamp and pass order of the last render-target write (hp_*)
     xf_t xf;                               // renderer stage 3 (xf_learn.h): its frame-end depth / stencil store, learnt from the next frames (under g_fgrmu)
 } vtex;
 // the queue family takes timestamps (the frame recorder's pass times, fg_rec.h); looked up once
@@ -2644,8 +2644,7 @@ static void hp_learn(vtex *shown) {
             if (q->is3d || q->samples != 1 || !(q->aspect & VK_IMAGE_ASPECT_COLOR_BIT) ||
                 !(q->usage & VK_IMAGE_USAGE_TRANSFER_SRC_BIT) || q->fmt != shown->fmt ||
                 q->w != shown->w || q->h != shown->h) continue;
-            int written = -1;
-            for (int j = 0; j < g_hp_n; j++) if (g_hp[j].c0 == q) written = j;
+            int written = (int)q->hp_pass;
             uint64_t area = (uint64_t)q->w * q->h;
             // Prefer the most recently rendered compatible source; break ties by area.
             if (written > best_pass || (written == best_pass && area > best_area)) {
@@ -4763,7 +4762,7 @@ static int pass_begin(void) {
         f = b10_view_fmt(x, f, B10V_ATTACH, NULL); if (b10_swapped_tex(x) && f == x->fmt) P.b10 |= 1u << i;   // (DM_VK_B10_AS_RGBA16: the format att_view made the view in; the target has no alpha)
         P.cfmt[i] = (uint32_t)f; P.samples = x->samples; if (w < tw) tw = w; if (h < th) th = h; any = 1; ncol = i + 1;
         if (f == VK_FORMAT_B10G11R11_UFLOAT_PACK32 || (P.b10 >> i & 1)) mw_pass_target(x, R.rt.has_cview[i] && R.rt.cview[i].set_levels ? R.rt.cview[i].base_level : 0);   // (the white-screen check's lit target)
-        x->hp_stamp = g_hp_seq + 1; if (!hp_c0) hp_c0 = x;
+        x->hp_stamp = g_hp_seq + 1; x->hp_pass = (uint16_t)g_hp_n; if (!hp_c0) hp_c0 = x;
         if (atomic_load(&g_fgr.on) && fgn < 10) fga[fgn++] = (fgr_attin){ x, x->w, x->h, (uint32_t)f, (uint16_t)(R.rt.has_cview[i] && R.rt.cview[i].set_levels ? R.rt.cview[i].base_level : 0),
             (uint16_t)(R.rt.has_cview[i] && R.rt.cview[i].set_layers ? R.rt.cview[i].min_layer : 0), (uint8_t)i, (uint8_t)(ca[i].loadOp == VK_ATTACHMENT_LOAD_OP_CLEAR), rp_store_code(ca[i].storeOp) };
         if (TD_TRACE) VLOG("[trace] pass colour %d ser=%llu %ux%u fmt %d %s", i, (unsigned long long)R.rt.color[i]->serial, w, h, (int)x->fmt, R.clear_c[i] ? "clear" : "load");

@@ -184,18 +184,21 @@ static void ls_images_free(lsfg *g) {
         memset(i, 0, sizeof *i); }
     g->nall = 0; g->w = g->h = 0; g->ow = g->oh = 0;
 }
+// Transfer usage is role-specific: only the frame/HUD inputs are copied in, and only generated
+// pictures are copied out by the standalone validation test. Scratch images are storage-only.
+static VkImageUsageFlags ls_img_usage(const lsfg *g, const ls_img *i) {
+    VkImageUsageFlags usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
+    if (i == &g->zero || i == &g->c[0] || i == &g->c[1] || i == &g->hud || i == &g->sfull)
+        usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
+    if (i == &g->m[0] || i == &g->m[1] || i == &g->m[2]) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    return usage;
+}
 // pfmt: the format the caller will sample it in (the frame's own, when that is the sRGB twin of fmt)
 static int ls_img_make(lsfg *g, ls_img *i, VkFormat fmt, uint32_t w, uint32_t h, VkFormat pfmt) {
     if (g->nall >= LS_NIMG) return 0;
     w = w ? w : 1; h = h ? h : 1; g->all[g->nall++] = i;
     // (pfmt not fmt: the image is the frame's sRGB format, so a blit or copy of it converts right; the shaders write it through a UNORM view)
-    // Only frame inputs, the HUD inputs, and the black sentinel are transfer destinations.
-    // The work graph writes every other intermediate through storage images; generated pictures
-    // are copied only by the PC validation test, never by the runtime presentation path.
-    VkImageUsageFlags usage = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT;
-    if (i == &g->zero || i == &g->c[0] || i == &g->c[1] || i == &g->hud || i == &g->sfull)
-        usage |= VK_IMAGE_USAGE_TRANSFER_DST_BIT;
-    if (i == &g->m[0] || i == &g->m[1] || i == &g->m[2]) usage |= VK_IMAGE_USAGE_TRANSFER_SRC_BIT;
+    VkImageUsageFlags usage = ls_img_usage(g, i);
     VkImageCreateInfo ci = { .sType = VK_STRUCTURE_TYPE_IMAGE_CREATE_INFO, .flags = pfmt != fmt ? VK_IMAGE_CREATE_MUTABLE_FORMAT_BIT | VK_IMAGE_CREATE_EXTENDED_USAGE_BIT : 0,
         .imageType = VK_IMAGE_TYPE_2D, .format = pfmt,
         .extent = { w, h, 1 }, .mipLevels = 1, .arrayLayers = 1, .samples = VK_SAMPLE_COUNT_1_BIT, .tiling = VK_IMAGE_TILING_OPTIMAL,
